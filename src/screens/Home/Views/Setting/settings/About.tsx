@@ -1,118 +1,153 @@
-import { memo } from 'react'
-import { View, TouchableOpacity } from 'react-native'
+import { memo, useRef, useState } from 'react'
+import { ScrollView, TouchableOpacity, View } from 'react-native'
 
 import Section from '../components/Section'
-// import Button from './components/Button'
-
-import { createStyle, openUrl } from '@/utils/tools'
-// import { showPactModal } from '@/navigation'
-import { useTheme } from '@/store/theme/hook'
-import { useI18n } from '@/lang'
+import Button from '../components/Button'
 import Text from '@/components/common/Text'
-import { showPactModal } from '@/core/common'
+import { createStyle, openUrl } from '@/utils/tools'
+import { sizeFormate } from '@/utils'
+import { useTheme } from '@/store/theme/hook'
+import {
+  REPO_URL,
+  cancelAppUpdateDownload,
+  checkAppUpdate,
+  downloadAppUpdate,
+  installAppUpdate,
+  markAppUpdateHandled,
+  type AppRelease,
+} from '@/core/appUpdater'
 
-// const qqGroupUrl = 'mqqopensdkapi://bizAgent/qm/qr?url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Ffrom%3Dapp%26p%3Dandroid%26jump_from%3Dwebapi%26k%3Du1zyxek8roQAwic44nOkBXtG9CfbAxFw'
-// const qqGroupUrl2 = 'mqqopensdkapi://bizAgent/qm/qr?url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Ffrom%3Dapp%26p%3Dandroid%26jump_from%3Dwebapi%26k%3D-l4kNZ2bPQAuvfCQFFhl1UoibvF5wcrQ'
-// const qqGroupWebUrl = 'https://qm.qq.com/cgi-bin/qm/qr?k=jRZkyFSZ4FmUuTHA3P_RAXbbUO_Rrn5e&jump_from=webapi'
-// const qqGroupWebUrl2 = 'https://qm.qq.com/cgi-bin/qm/qr?k=HPNJEfrZpBZ9T8szYWbe2d5JrAAeOt_l&jump_from=webapi'
+type UpdateStatus = 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'downloaded' | 'error'
+
+const currentVer = process.versions.app ?? '1.9.65'
 
 export default memo(() => {
   const theme = useTheme()
-  const t = useI18n()
-  const openHomePage = () => {
-    void openUrl('https://github.com/lyswhut/lx-music-mobile#readme')
-  }
-  const openIssuePage = () => {
-    void openUrl('https://github.com/lyswhut/lx-music-mobile/issues?q=is%3Aissue+')
-  }
-  const openGHReleasePage = () => {
-    void openUrl('https://github.com/lyswhut/lx-music-mobile/releases')
-  }
-  const openFAQPage = () => {
-    void openUrl('https://lyswhut.github.io/lx-music-doc/mobile/faq')
-  }
-  // const openIssuesPage = () => {
-  //   openUrl('https://github.com/lyswhut/lx-music-mobile/issues')
-  // }
-  const openPactModal = () => {
-    showPactModal()
-  }
-  const openPartPage = () => {
-    void openUrl('https://github.com/lyswhut/lx-music-mobile#%E9%A1%B9%E7%9B%AE%E5%8D%8F%E8%AE%AE')
-  }
+  const [status, setStatus] = useState<UpdateStatus>('idle')
+  const [release, setRelease] = useState<AppRelease | null>(null)
+  const [error, setError] = useState('')
+  const [progress, setProgress] = useState({ current: 0, total: 0 })
+  const canceledRef = useRef(false)
 
-  // const goToQQGroup = () => {
-  //   openUrl(qqGroupUrl).catch(() => {
-  //     void openUrl(qqGroupWebUrl)
-  //   })
-  // }
-  // const goToQQGroup2 = () => {
-  //   openUrl(qqGroupUrl2).catch(() => {
-  //     void openUrl(qqGroupWebUrl2)
-  //   })
-  // }
-
-  const textLinkStyle = {
+  const linkStyle = {
     ...styles.text,
-    textDecorationLine: 'underline',
     color: theme['c-primary-font'],
-    // fontSize: 14,
+    textDecorationLine: 'underline',
   } as const
 
+  const subTitleStyle = {
+    ...styles.subTitle,
+    color: theme['c-primary-font'],
+  } as const
+
+  const handleCheck = async() => {
+    if (status === 'checking' || status === 'downloading') return
+    setStatus('checking')
+    setError('')
+    try {
+      const result = await checkAppUpdate(currentVer)
+      setRelease(result.release)
+      setStatus(result.hasUpdate ? 'available' : 'latest')
+    } catch (err: any) {
+      setError(err?.message ?? String(err))
+      setStatus('error')
+    }
+  }
+
+  const handleDownload = async() => {
+    if (!release || status === 'downloading') return
+    canceledRef.current = false
+    setProgress({ current: 0, total: release.size })
+    setStatus('downloading')
+    try {
+      const path = await downloadAppUpdate(release, (current, total) => {
+        setProgress({ current, total })
+      })
+      if (canceledRef.current) return
+      await installAppUpdate(path)
+      await markAppUpdateHandled(release.tag)
+      setStatus('downloaded')
+    } catch (err: any) {
+      if (canceledRef.current) {
+        setStatus('available')
+        return
+      }
+      setError(err?.message ?? String(err))
+      setStatus('error')
+    }
+  }
+
+  const handleCancel = () => {
+    canceledRef.current = true
+    cancelAppUpdateDownload()
+  }
+
+  const handleIgnore = async() => {
+    if (!release) return
+    await markAppUpdateHandled(release.tag)
+    setStatus('latest')
+  }
+
+  const percent = progress.total > 0
+    ? Math.min(100, Math.round(progress.current / progress.total * 100))
+    : 0
 
   return (
-    <Section title={t('setting_about')}>
+    <Section title="关于">
       <View style={styles.part}>
-        <Text style={styles.text} >本软件完全免费，代码已开源。开源地址：</Text>
-        <TouchableOpacity onPress={openHomePage}>
-          <Text style={textLinkStyle}>https://github.com/lyswhut/lx-music-mobile</Text>
+        <Text style={styles.text}>当前版本：{currentVer}</Text>
+      </View>
+      <View style={styles.part}>
+        <Text style={styles.text}>作者：酷点</Text>
+      </View>
+      <View style={styles.part}>
+        <Text style={styles.text}>仓库地址：</Text>
+        <TouchableOpacity onPress={() => { void openUrl(REPO_URL).catch(() => {}) }}>
+          <Text style={linkStyle}>{REPO_URL}</Text>
         </TouchableOpacity>
       </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>最新版下载地址：</Text>
-        <TouchableOpacity onPress={openGHReleasePage}>
-          <Text style={textLinkStyle}>GitHub Releases</Text>
-        </TouchableOpacity>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text} >软件的常见问题可转至：</Text>
-        <TouchableOpacity onPress={openFAQPage}>
-          <Text style={textLinkStyle}>移动版常见问题</Text>
-        </TouchableOpacity>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}><Text style={styles.boldText}>本软件没有客服</Text>，但我们整理了一些常见的使用问题。<Text style={styles.boldText} >仔细、仔细、仔细</Text>地阅读常见问题后，</Text>
-        <Text style={styles.text}>仍有问题可到 GitHub </Text>
-        <TouchableOpacity onPress={openIssuePage}>
-          <Text style={textLinkStyle}>提交 Issue</Text>
-        </TouchableOpacity>
-        <Text style={styles.text}>。</Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>由于软件开发的初衷仅是为了对新技术的学习与研究，因此软件直至停止维护都将会一直保持纯净。</Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>目前本项目的原始发布地址<Text style={styles.boldText}>只有 GitHub</Text>，其他渠道均为第三方转载发布，可信度请自行鉴别。</Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}><Text style={styles.boldText}>本项目没有微信公众号之类的所谓「官方账号」，也未在小米、华为、vivo 等应用商店发布同名应用，谨防被骗！</Text></Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>若你使用过程中遇到<Text style={styles.boldText}>广告</Text>或者<Text style={styles.boldText}>引流</Text>（如需要加群、关注公众号之类才能使用或者升级）的信息，则表明你当前运行的软件是「第三方修改版」。</Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>若在升级新版本时提示「<Text style={styles.boldText}>签名不一致</Text>」，则表明你手机上的旧版本或者将要安装的新版本中<Text style={styles.boldText}>有一方</Text>是「<Text style={styles.boldText}>第三方修改版</Text>」。</Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>你已签署本软件的</Text>
-        <TouchableOpacity onPress={openPactModal}><Text style={styles.text} color={theme['c-primary-font']}>许可协议</Text></TouchableOpacity>
-        <Text style={styles.text}>，协议的在线版本在</Text>
-        <TouchableOpacity onPress={openPartPage}><Text style={textLinkStyle}>这里</Text></TouchableOpacity>
-        <Text style={styles.text}>。</Text>
-      </View>
-      <View style={styles.part}>
-        <Text style={styles.text}>By: </Text>
-        <Text style={styles.text}>落雪无痕</Text>
+
+      <View style={styles.updateBox}>
+        <Text style={subTitleStyle}>在线更新</Text>
+        <View style={styles.btnRow}>
+          <Button
+            disabled={status === 'checking' || status === 'downloading'}
+            onPress={handleCheck}
+          >
+            {status === 'checking' ? '检查中...' : '检查更新'}
+          </Button>
+          {status === 'available' ? <Button onPress={handleDownload}>下载并安装</Button> : null}
+          {status === 'available' ? <Button onPress={handleIgnore}>忽略此版本</Button> : null}
+          {status === 'downloading' ? <Button onPress={handleCancel}>取消下载</Button> : null}
+          {status === 'error' ? <Button onPress={handleCheck}>重试</Button> : null}
+          {status === 'downloaded' ? <Button onPress={handleDownload}>重新安装</Button> : null}
+        </View>
+
+        {status === 'latest' ? <Text style={styles.text}>当前已是最新版本</Text> : null}
+
+        {status === 'available' && release ? (
+          <View style={styles.info}>
+            <Text style={styles.boldText}>发现新版本：{release.tag}</Text>
+            <Text style={subTitleStyle}>更新内容：</Text>
+            <ScrollView style={styles.changeLog} nestedScrollEnabled>
+              <Text style={styles.text}>{release.body || '（无更新说明）'}</Text>
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {status === 'downloading' ? (
+          <View style={styles.info}>
+            <Text style={styles.text}>
+              正在下载 {release?.assetName ?? '安装包'}... {percent}% ({sizeFormate(progress.current)} / {sizeFormate(progress.total)})
+            </Text>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${percent}%`, backgroundColor: theme['c-primary'] }]} />
+            </View>
+          </View>
+        ) : null}
+
+        {status === 'downloaded' ? <Text style={styles.text}>安装包已下载，请在系统安装界面确认完成更新。</Text> : null}
+        {status === 'error' ? <Text style={styles.errorText}>更新失败：{error}</Text> : null}
       </View>
     </Section>
   )
@@ -133,14 +168,47 @@ const styles = createStyle({
   boldText: {
     fontSize: 14,
     fontWeight: 'bold',
-    textAlignVertical: 'bottom',
+    marginBottom: 6,
   },
-  throughText: {
+  subTitle: {
     fontSize: 14,
-    textDecorationLine: 'line-through',
-    textAlignVertical: 'bottom',
+    fontWeight: 'bold',
+    marginBottom: 6,
   },
-  btn: {
+  errorText: {
+    fontSize: 13,
+    color: '#e64545',
+    marginTop: 6,
+  },
+  updateBox: {
+    marginLeft: 15,
+    marginRight: 15,
+    marginTop: 6,
+    marginBottom: 20,
+  },
+  btnRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 10,
+  },
+  info: {
+    marginTop: 4,
+  },
+  changeLog: {
+    maxHeight: 180,
+    padding: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(128, 128, 128, 0.14)',
+  },
+  progressTrack: {
+    height: 8,
+    marginTop: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(128, 128, 128, 0.3)',
+  },
+  progressFill: {
+    height: 8,
+    borderRadius: 4,
   },
 })
