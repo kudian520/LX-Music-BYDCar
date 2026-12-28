@@ -1,0 +1,305 @@
+package cn.toside.music.mobile.lyric;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.util.Log;
+
+import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.Promise;
+import com.facebook.react.bridge.ReactApplicationContext;
+import com.facebook.react.bridge.ReactContextBaseJavaModule;
+import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.ReadableMap;
+
+public class LyricModule extends ReactContextBaseJavaModule {
+  private final ReactApplicationContext reactContext;
+  Lyric lyric;
+
+  boolean isShowTranslation = false;
+  boolean isShowRoma = false;
+  float playbackRate = 1;
+  // 缓存设置页调整的最大行数：lyric 实例懒创建，
+  // 若滑块先于桌面歌词首次开启被调整，缓存下来等实例创建时应用，避免设置丢失。
+  int maxLineNum = 5;
+  // 缓存背景透明设置（与锁定解耦），同样等实例创建时应用
+  boolean isTransparentBackground = false;
+  String backgroundColor = "rgba(0, 0, 0, 0.16)";
+  int clusterMaxLineNum = 2;
+  boolean isClusterTransparentBackground = true;
+  String clusterBackgroundColor = "rgba(0, 0, 0, 0.45)";
+
+  private int listenerCount = 0;
+
+  LyricModule(ReactApplicationContext reactContext) {
+    super(reactContext);
+    this.reactContext = reactContext;
+  }
+
+  @Override
+  public String getName() {
+    return "LyricModule";
+  }
+
+  private Lyric getLyric() {
+    if (lyric == null) {
+      lyric = new Lyric(reactContext, isShowTranslation, isShowRoma, playbackRate);
+      lyric.setMaxLineNum(maxLineNum);
+      lyric.setTransparentBackground(isTransparentBackground);
+      lyric.setBackgroundColor(backgroundColor);
+      lyric.setClusterMaxLineNum(clusterMaxLineNum);
+      lyric.setClusterTransparentBackground(isClusterTransparentBackground);
+      lyric.setClusterBackgroundColor(clusterBackgroundColor);
+    }
+    return lyric;
+  }
+
+  @ReactMethod
+  public void addListener(String eventName) {
+    if (listenerCount == 0) {
+    }
+    listenerCount += 1;
+  }
+
+  @ReactMethod
+  public void removeListeners(Integer count) {
+    listenerCount -= count;
+    if (listenerCount == 0) {
+    }
+  }
+
+  // ---------- 主屏桌面歌词 ----------
+
+  @ReactMethod
+  public void showDesktopLyric(ReadableMap data, Promise promise) {
+    getLyric().showDesktopLyric(Arguments.toBundle(data), promise);
+  }
+
+  @ReactMethod
+  public void hideDesktopLyric(Promise promise) {
+    if (lyric != null) lyric.hideDesktopLyric();
+    promise.resolve(null);
+  }
+
+  // ---------- 仪表盘歌词（独立窗口，与主屏开关互不干涉） ----------
+
+  @ReactMethod
+  public void showClusterLyric(ReadableMap data, Promise promise) {
+    getLyric().showClusterLyric(Arguments.toBundle(data), promise);
+  }
+
+  @ReactMethod
+  public void hideClusterLyric(Promise promise) {
+    if (lyric != null) lyric.hideClusterLyric();
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterTransparentBackground(boolean transparent, Promise promise) {
+    isClusterTransparentBackground = transparent;
+    getLyric().setClusterTransparentBackground(transparent);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterBackgroundColor(String color, Promise promise) {
+    clusterBackgroundColor = color;
+    getLyric().setClusterBackgroundColor(color);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterLock(boolean isLock, Promise promise) {
+    getLyric().setClusterLock(isLock);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterColor(String unplayColor, String playedColor, String shadowColor, Promise promise) {
+    getLyric().setClusterPlayedColor(unplayColor, playedColor, shadowColor);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterAlpha(float alpha, Promise promise) {
+    getLyric().setClusterAlpha(alpha);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterTextSize(float size, Promise promise) {
+    getLyric().setClusterTextSize(size);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterMaxLineNum(int maxLineNum, Promise promise) {
+    this.clusterMaxLineNum = maxLineNum;
+    getLyric().setClusterMaxLineNum(maxLineNum);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterWidth(int width, Promise promise) {
+    getLyric().setClusterWidth(width);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterLyricTextPosition(String positionX, String positionY, Promise promise) {
+    getLyric().setClusterLyricTextPosition(positionX, positionY);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setClusterPosition(float x, float y, Promise promise) {
+    getLyric().setClusterPosition(x, y);
+    promise.resolve(null);
+  }
+
+  // ---------- 共享歌词数据/播放 ----------
+
+  @ReactMethod
+  public void setSendLyricTextEvent(boolean isSend, Promise promise) {
+    getLyric().setSendLyricTextEvent(isSend);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setLyric(String lyric, String translation, String romaLyric, Promise promise) {
+    if (this.lyric != null) this.lyric.setLyric(lyric, translation, romaLyric);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setLyricAndPlay(String lyric, String translation, String romaLyric, int curTimeMs, Promise promise) {
+    getLyric().setLyricAndPlay(lyric, translation, romaLyric, curTimeMs);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setPlaybackRate(float playbackRate, Promise promise) {
+    this.playbackRate = playbackRate;
+    if (lyric != null) lyric.setPlaybackRate(playbackRate);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void toggleTranslation(boolean isShowTranslation, Promise promise) {
+    this.isShowTranslation = isShowTranslation;
+    if (lyric != null) lyric.toggleTranslation(isShowTranslation);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void toggleRoma(boolean isShowRoma, Promise promise) {
+    this.isShowRoma = isShowRoma;
+    if (lyric != null) lyric.toggleRoma(isShowRoma);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void play(int time, Promise promise) {
+    if (lyric != null) lyric.play(time);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void pause(Promise promise) {
+    if (lyric != null) lyric.pauseLyric();
+    promise.resolve(null);
+  }
+
+  // ---------- 主屏样式 ----------
+
+  @ReactMethod
+  public void toggleLock(boolean isLock, Promise promise) {
+    if (lyric != null) {
+      if (isLock) lyric.lockLyric();
+      else lyric.unlockLyric();
+    }
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setTransparentBackground(boolean transparent, Promise promise) {
+    this.isTransparentBackground = transparent;
+    if (lyric != null) lyric.setTransparentBackground(transparent);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setBackgroundColor(String color, Promise promise) {
+    this.backgroundColor = color;
+    if (lyric != null) lyric.setBackgroundColor(color);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setColor(String unplayColor, String playedColor, String shadowColor, Promise promise) {
+    if (lyric != null) lyric.setPlayedColor(unplayColor, playedColor, shadowColor);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setAlpha(float alpha, Promise promise) {
+    if (lyric != null) lyric.setAlpha(alpha);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setTextSize(float size, Promise promise) {
+    if (lyric != null) lyric.setTextSize(size);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setMaxLineNum(int maxLineNum, Promise promise) {
+    this.maxLineNum = maxLineNum;
+    if (lyric != null) lyric.setMaxLineNum(maxLineNum);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setSingleLine(boolean singleLine, Promise promise) {
+    if (lyric != null) lyric.setSingleLine(singleLine);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setShowToggleAnima(boolean showToggleAnima, Promise promise) {
+    if (lyric != null) lyric.setShowToggleAnima(showToggleAnima);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setWidth(int width, Promise promise) {
+    if (lyric != null) lyric.setWidth(width);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void setLyricTextPosition(String positionX, String positionY, Promise promise) {
+    if (lyric != null) lyric.setLyricTextPosition(positionX, positionY);
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void checkOverlayPermission(Promise promise) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
+      promise.reject(new Exception("Permission denied"));
+    }
+    promise.resolve(null);
+  }
+
+  @ReactMethod
+  public void openOverlayPermissionActivity(Promise promise) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
+      Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + reactContext.getApplicationContext().getPackageName()));
+      reactContext.startActivityForResult(intent, 1, null);
+    }
+    promise.resolve(null);
+  }
+
+}

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>车机 37 分屏适配指南</title>
+<style>
+:root{color-scheme:light}
+body{max-width:960px;margin:40px auto;padding:0 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;line-height:1.75;color:#24292f;background:#fff;font-size:15px}
+h1{font-size:30px;border-bottom:1px solid #d0d7de;padding-bottom:12px;margin:0 0 24px}
+h2{font-size:23px;border-bottom:1px solid #d0d7de;padding-bottom:8px;margin:32px 0 16px}
+h3{font-size:18px;margin:24px 0 12px}
+p,li{margin:8px 0}
+a{color:#0969da;text-decoration:none}
+table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}
+th,td{border:1px solid #d0d7de;padding:8px 12px;text-align:left;vertical-align:top}
+th{background:#f6f8fa;font-weight:600}
+tr:nth-child(even){background:#fafbfc}
+code{background:#f6f8fa;border-radius:6px;padding:2px 6px;font-family:'SFMono-Regular',Consolas,monospace;font-size:13px;color:#cf222e}
+pre{background:#f6f8fa;border:1px solid #d0d7de;border-radius:8px;padding:16px;overflow:auto;margin:16px 0}
+pre code{background:none;padding:0;color:#24292f}
+blockquote{border-left:4px solid #d0d7de;color:#57606a;background:#f6f8fa90;margin:16px 0;padding:8px 16px}
+blockquote p{margin:4px 0}
+hr{border:none;border-top:1px solid #d0d7de;margin:32px 0}
+ul,ol{padding-left:28px}
+</style>
+</head>
+<body>
+<h1>车机 37 分屏适配指南</h1>
+<blockquote>
+<p>实战来源：TVBoxOS-Mobile-main（比亚迪海狮05 DMi / DiLink 23.1.122.2606166.1，2026-12-10 车机实测通过）<br />
+用途：以后给别的 App 做车机分屏适配时，照本文的评估 → 改动 → 验证流程走一遍即可。<br />
+适配目标：App 能被车机放进多窗口/分屏小窗，UI 跟随窗口尺寸变化，不锁死方向、不撑爆。</p>
+</blockquote>
+<hr />
+<h2>一、核心认知（2026-12-11 车机 5 包名交叉实测 · 最终定论）</h2>
+<blockquote>
+<p>⚠️ <strong>本节为最终实测结论，已推翻 12-10「分屏只看 Manifest、与包名无关」的早期误判。</strong> 以前那版结论不要再用。</p>
+</blockquote>
+<h3>分屏 / 语音，两张白名单的真相</h3>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>真正靠什么</th>
+<th>实测结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>语音控制（下一首/暂停等）</strong></td>
+<td><strong>与包名无关</strong>，靠 VoiceReceiver 正确解析广播键名</td>
+<td>5 个包名（网易云/汽水/喜马拉雅/酷狗/QQ音乐）<strong>全部能语音控制</strong>。之前"某包名不能语音"是代码 bug：车机实际下发 <code>EXTRA_COMMON_CONTROL_METHOD</code>（无 BYD_ 前缀），代码却读 <code>EXTRA_BYD_CONTROL_METHOD</code> → 取到 null 静默丢弃。修好后任意包名通吃，"语音白名单"是误判</td>
+</tr>
+<tr>
+<td><strong>37 分屏 / 多窗口</strong></td>
+<td><strong>包名白名单 + Manifest 声明（两者缺一不可）</strong></td>
+<td>白名单<strong>不止一个包名</strong>：汽水 <code>com.luna.music</code>、Apple Music <code>com.apple.android.music</code> <strong>都能分屏</strong>；网易云/喜马拉雅/酷狗/QQ音乐的车机定制版包名 + TVBox 原始包名<strong>不能</strong>。规律：<strong>手机端标准音乐包名放行，车机定制版包名（.iot/.car/.auto）不认</strong></td>
+</tr>
+<tr>
+<td><strong>左下角「三方应用」列表</strong></td>
+<td><strong>又一套独立机制</strong>（包名 / MediaSession，待确认）</td>
+<td><code>com.luna.music</code> 时列表里出现 LX Music；改成 <code>com.apple.android.music</code> 后能分屏但列表里三方应用<strong>消失</strong>——"能分屏" ≠ "进音乐源列表"</td>
+</tr>
+</tbody>
+</table>
+<h3>包名交叉实测表（比亚迪海狮05 DMi / DiLink 23.1.122.2606166.1）</h3>
+<table>
+<thead>
+<tr>
+<th>包名</th>
+<th>语音控制</th>
+<th>37 分屏</th>
+<th>左下角「三方应用」列表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>com.luna.music</code>（汽水音乐车机版）</td>
+<td>✅</td>
+<td>✅</td>
+<td>✅ 出现</td>
+</tr>
+<tr>
+<td><code>com.apple.android.music</code>（Apple Music）</td>
+<td>✅</td>
+<td>✅</td>
+<td>❌ 不出现（2026-12-11 实测）</td>
+</tr>
+<tr>
+<td><code>com.netease.cloudmusic.iot</code>（网易云车机版）</td>
+<td>✅</td>
+<td>❌</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>com.ximalaya.ting.android.car</code>（喜马拉雅车机版）</td>
+<td>✅</td>
+<td>❌</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>com.kugou.android.auto</code>（酷狗车机版）</td>
+<td>✅</td>
+<td>❌</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>com.tencent.qqmusiccar</code>（QQ音乐车机版）</td>
+<td>✅</td>
+<td>❌</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>com.github.tvbox.osc</code>（TVBox 原始包名）</td>
+<td>—</td>
+<td>❌</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h3>Manifest 的角色：必要但不充分</h3>
+<ul>
+<li>Manifest 声明（<code>resizeableActivity=true</code> + 全量 <code>configChanges</code> + 不锁方向）仍是<strong>必要条件</strong>——没有它，就算包名对也进不去或进去撑爆。</li>
+<li>但它<strong>不是充分条件</strong>：车机是否把 App 列进分屏入口，取决于<strong>包名是否在白名单</strong>——实测目前命中 <code>com.luna.music</code>、<code>com.apple.android.music</code> 两个，都是<strong>手机端标准音乐包名</strong>。</li>
+<li>一句话：<strong>包名决定"能不能进分屏入口"，Manifest 决定"进去后窗口能不能正常缩放"，两者都要有。</strong></li>
+</ul>
+<h3>最终方案</h3>
+<p><strong>优先用 <code>com.luna.music</code>（汽水音乐车机版包名）</strong>——这是唯一实测同时满足 分屏 ✅ + 语音控制 ✅ + 进左下角「三方应用」列表 ✅ 的包名，也是当前 LX Music 车机版的默认交付包名（构建带 <code>-PtestAppId=com.luna.music</code>）。不需要双开、不需要改车机白名单配置。</p>
+<p>代价：与真汽水音乐车机版同包名、签名不同无法共存，装我们这个包前需先卸载车机自带汽水（若有）。</p>
+<p><strong>备选 <code>com.apple.android.music</code></strong>：不想卸真汽水时用，分屏 ✅ + 语音 ✅，但会丢左下角「三方应用」入口（用户 12-11 实测）。适合"只要分屏看视频/听歌、不在乎音乐源列表"的场景。</p>
+<blockquote>
+<p>一句话记住：<strong>分屏白名单目前命中汽水 + Apple Music 两个手机端标准包名（车机定制版包名都不行）；语音控制与包名无关（修好键名后全包名通）；要连「三方应用」列表一起拿下，只能用 <code>com.luna.music</code>。</strong></p>
+</blockquote>
+<h3>历史误判存档（勿重蹈）</h3>
+<ul>
+<li>12-10 早期以为"分屏是标准 Android 多窗口、任意包名都能进"，据 DiLink 官方"兼容 100% 第三方应用"宣传 + 模拟器 <code>resizeable</code> 声明就下了结论——<strong>模拟器通过 ≠ 车机放行</strong>，车机分屏入口有包名白名单，必须以真机交叉实测为准。</li>
+<li>12-11 上午又一度以为"分屏和语音是两套独立白名单、汽水不能语音"——那也是被键名 bug 带偏，修好后语音全包名可用。</li>
+<li>教训：<strong>车机能力的白名单归属，只能靠真机多包名交叉实验钉死，不能靠宣传资料或单个样本推断。</strong></li>
+</ul>
+<hr />
+<h2>二、适用性评估：先判断这个 App 好不好改（动手前必做）</h2>
+<p>不是所有 App 都值得改。先花 10 分钟看三项，避免掉坑：</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>好改（本项目 Mobile 版）</th>
+<th>难改（同期 TV 版 TVBoxOS-main）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>设计尺寸</td>
+<td>360×820 竖屏，天然适配小窗</td>
+<td>1280×720 横屏 TV 布局</td>
+</tr>
+<tr>
+<td>主 Activity 方向</td>
+<td>基本不锁方向</td>
+<td>全部 Activity 写死 <code>sensorLandscape</code></td>
+</tr>
+<tr>
+<td>代码层方向锁</td>
+<td>仅全屏播放时锁，主界面不受影响</td>
+<td>多处 <code>setRequestedOrientation</code> 全局强制横屏</td>
+</tr>
+<tr>
+<td>PiP</td>
+<td>已有 DetailActivity 支持</td>
+<td>无</td>
+</tr>
+</tbody>
+</table>
+<p><strong>评估结论</strong>：竖屏/自适应布局的 App（手机 App、音乐类）好改；纯 TV 横屏 App 是"从 TV 硬掰成手机"，即使进了分屏，UI 也会挤成一团、按钮点不到，需额外做窄窗 UI 适配。</p>
+<p><strong>怎么快速查</strong>：</p>
+<pre><code class="language-bash"># 1. 看 Manifest 有没有锁方向 / 声明分屏
+grep -nE &quot;screenOrientation|resizeableActivity|supportsPictureInPicture|configChanges&quot; app/src/main/AndroidManifest.xml
+# 2. 看代码层有没有强制横屏
+grep -rn &quot;setRequestedOrientation|SCREEN_ORIENTATION&quot; app/src/main/java --include=*.java
+# 3. 看设计尺寸（用了什么基准宽高）
+grep -rn &quot;1280\|720\|360\|820\|design_width&quot; app/src/main/res/values* app/src/main/java
+</code></pre>
+<hr />
+<h2>三、标准改法（三个层面）</h2>
+<h3>层面 1：包名（车机分屏要用白名单包名）</h3>
+<p><strong>车机分屏命中手机端标准音乐包名</strong>（2026-12-11 实测，见第一节）：<code>com.luna.music</code>（汽水）、<code>com.apple.android.music</code>（Apple Music）都能进 7 分屏；车机定制版包名（<code>.iot</code> / <code>.car</code> / <code>.auto</code> / <code>qqmusiccar</code>）和原始包名一律进不去。要连左下角「三方应用」列表也拿下，只能用 <code>com.luna.music</code>。</p>
+<p>建议把 applicationId 做成可覆盖，默认走目标包名，调试时也能临时换包名测试：</p>
+<pre><code class="language-gradle">// app/build.gradle defaultConfig 内
+// 允许构建时通过 -PtestAppId=xxx 覆盖包名；不传时保持原始包名。
+applicationId project.hasProperty('testAppId')
+        ? project.property('testAppId').toString()
+        : 'com.github.tvbox.osc'
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>用什么包名</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>车机 37 分屏 + 三方应用列表 + 语音</strong>（全都要）</td>
+<td><code>com.luna.music</code>，构建带 <code>-PtestAppId=com.luna.music</code></td>
+<td>唯一三项全占的包名；代价是要先卸真汽水</td>
+</tr>
+<tr>
+<td>车机 37 分屏 + 语音，但不想卸真汽水</td>
+<td><code>com.apple.android.music</code></td>
+<td>实测能分屏+语音，但左下角「三方应用」列表里不出现</td>
+</tr>
+<tr>
+<td>语音控制 / 车机「音乐」列表</td>
+<td>包名随意（语音与包名无关），但需在 VoiceReceiver 正确解析 <code>EXTRA_COMMON_CONTROL_METHOD</code>，并声明 BYD Action</td>
+<td>全包名实测语音通；早期"语音白名单"是键名 bug 误判</td>
+</tr>
+<tr>
+<td>非车机环境（普通手机）</td>
+<td>原始包名，不传 <code>-PtestAppId</code></td>
+<td>保持正常手机版行为</td>
+</tr>
+</tbody>
+</table>
+<h3>层面 2：Manifest 声明（App 层）</h3>
+<p>给<strong>入口 Activity 和主 Activity</strong> 加三件套，并补全 application 级 configChanges：</p>
+<pre><code class="language-xml">&lt;!-- application 节点：补全 configChanges，分屏尺寸变化时 Activity 不重建 --&gt;
+android:configChanges=&quot;keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|layoutDirection|navigation|touchscreen|mcc|mnc&quot;
+
+&lt;!-- 入口 / 主 Activity --&gt;
+&lt;activity
+    android:name=&quot;.ui.activity.SplashActivity&quot;
+    android:resizeableActivity=&quot;true&quot;
+    android:supportsPictureInPicture=&quot;true&quot;
+    android:configChanges=&quot;keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|layoutDirection|navigation|touchscreen|mcc|mnc&quot; /&gt;
+
+&lt;activity
+    android:name=&quot;.ui.activity.MainActivity&quot;
+    android:configChanges=&quot;keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|layoutDirection|navigation|touchscreen|mcc|mnc&quot;
+    android:resizeableActivity=&quot;true&quot;
+    android:supportsPictureInPicture=&quot;true&quot; /&gt;
+</code></pre>
+<p>同时<strong>去掉所有 Activity 的 <code>android:screenOrientation="landscape"</code> 横屏锁</strong>。</p>
+<p>要点：<br />
+- <code>resizeableActivity=true</code> 是核心，告诉系统窗口可调整。<br />
+- <code>configChanges</code> 补全后，分屏/旋转/尺寸变化不会触发 Activity 重建（否则会闪一下、状态丢失）。<br />
+- PiP 支持画中画，车机后台播放需要。</p>
+<h3>层面 3：代码层方向锁</h3>
+<p><code>grep setRequestedOrientation</code> 找到的调用，逐一判断：<br />
+- <strong>全屏播放/播放器</strong>里的锁横屏：分屏主界面不受影响，可保留。<br />
+- <strong>主界面/全局</strong>的锁方向：必须去掉，否则分屏后撑爆。</p>
+<p>本项目保留了 7 处播放器全屏锁，只改了 Manifest 那处 <code>LocalPlayActivity</code> 的 <code>screenOrientation</code> 锁。</p>
+<hr />
+<h2>四、实战改动记录（TVBoxOS-Mobile 具体 diff）</h2>
+<p>供对照，理解"改了哪些、为什么"：</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>改动</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>app/build.gradle</code></td>
+<td>① applicationId 改为 <code>-PtestAppId</code> 可覆盖；② 移除失效的 DLNA 依赖（见第五节坑 4）</td>
+</tr>
+<tr>
+<td><code>AndroidManifest.xml</code></td>
+<td>① application + SplashActivity + MainActivity 补 <code>configChanges</code>；② 两个 Activity 加 <code>resizeableActivity</code>/<code>supportsPictureInPicture</code>；③ 删除 LocalPlayActivity 的 <code>screenOrientation="landscape"</code></td>
+</tr>
+</tbody>
+</table>
+<p>原文件备份在 <code>TVBoxOS-Mobile-main/_bak_20261210/</code>（含 App.java、strings.xml、build.gradle、Manifest）。</p>
+<hr />
+<h2>五、构建环境踩坑（本项目特有，但同类老项目常遇到）</h2>
+<p>这些坑<strong>与分屏改动无关</strong>，是老项目本身编译不过。下次遇到同样报错照着解：</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>问题</th>
+<th>解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>缺签名 <code>TVBoxOSC.jks</code></td>
+<td>用 keytool 生成同名临时签名（别名/密码按 build.gradle 里的 <code>TVBoxOSC</code>）：<br><code>keytool -genkeypair -alias TVBoxOSC -keyalg RSA -keysize 2048 -validity 10000 -keystore TVBoxOSC.jks -storepass TVBoxOSC -keypass TVBoxOSC -dname "CN=TVBoxOSC, OU=LocalBuild, O=Local, L=Local, ST=Local, C=CN"</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Gradle wrapper 下 7.3.3 遇 JDK 证书 PKIX 失败</td>
+<td>从腾讯云镜像下载，避开 github 重定向：<br><code>curl -sL -o gradle-7.3.3-bin.zip https://mirrors.cloud.tencent.com/gradle/gradle-7.3.3-bin.zip</code>，解压到 <code>~/.gradle/wrapper/dists/gradle-7.3.3-bin/&lt;hash&gt;/</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>Gradle 版本不兼容</td>
+<td>AGP 7.2.2 <strong>必须</strong>配 Gradle 7.3.3；用 8.8 会报 <code>@TaskAction</code> 错误。别乱升。</td>
+</tr>
+<tr>
+<td>4</td>
+<td>缺 <code>local.properties</code></td>
+<td>写入 <code>sdk.dir=C:\\Users\\&lt;you&gt;\\AppData\\Local\\Android\\Sdk</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>DLNA 库 <code>...:dlna-dmc:V1.0.0</code> jitpack 已失效（pom/aar 全 404）</td>
+<td>移除该依赖，在 <code>app/src/main/java</code> 下加本地 stub 类（ICast / DLNACastManager / OnDeviceRegistryListener / Device）让编译通过，投屏功能停用（车机用不到）</td>
+</tr>
+<tr>
+<td>6</td>
+<td>备份文件 <code>xxx.xml.bak</code> 放在 <code>res/values/</code></td>
+<td>资源合并器报错"文件名必须以 .xml 结尾"→ 备份文件移到源码目录外</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>Subscription.setTop()</code> 返回 void</td>
+<td>不能链式调用，拆成两行写</td>
+</tr>
+</tbody>
+</table>
+<p>构建命令（arm64）：</p>
+<pre><code class="language-bash">cd TVBoxOS-Mobile-main
+# 车机分屏：必须注入汽水包名（白名单只认这个）
+JAVA_HOME=D:/workbuddytools/jdk-17/jdk-17 ./gradlew assembleRelease -PtestAppId=com.luna.music --no-daemon
+# 普通手机版：不传 testAppId，保持原始包名
+# JAVA_HOME=D:/workbuddytools/jdk-17/jdk-17 ./gradlew assembleRelease --no-daemon
+</code></pre>
+<hr />
+<h2>六、验证方法（先模拟器，后车机）</h2>
+<h3>模拟器层（低成本，先做）</h3>
+<p>雷电14 / Android14，<code>D:\LDPlayer14\adb.exe</code>。Git Bash 下 adb 的 <code>/sdcard/...</code> 路径要加 <code>MSYS_NO_PATHCONV=1</code>，组件名写完整。</p>
+<pre><code class="language-bash"># 1. 确认 App 声明了可调整大小（关键证据）
+adb shell &quot;dumpsys package &lt;你的包名&gt; | grep -iE 'resizeable|supportsScreens'&quot;
+#   期望看到 supportsScreens=[..., resizeable, ...] + RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION
+
+# 2. 用分屏窗口模式启动，看 task 是否进入 mode=3
+adb shell &quot;am start --windowingMode 3 -n &lt;你的包名&gt;/&lt;入口Activity&gt;&quot;
+adb shell &quot;am stack list | grep -i '&lt;你的包名&gt;'&quot;
+#   期望 mode=3 / WINDOWING_MODE_SPLIT_SCREEN_PRIMARY（模拟器对 windowingMode 支持不稳定，以车机实测为准）
+</code></pre>
+<p><code>mode=3</code> 说明系统认可 App 可进分屏。模拟器的 GUI 半屏触发受限（<code>task resize</code> 被系统忽略），半屏 UI 实际观感要靠车机。</p>
+<h3>车机层（最终确认）</h3>
+<p>真实装车，手动进 3 分屏 / 7 分屏：<br />
+- 能进分屏、UI 不挤成一团、按钮点得到 → 成功（本项目已实测通过）。<br />
+- UI 挤/错位 → 回到"层面 3"做窄窗布局适配。</p>
+<blockquote>
+<p>历史教训：车机自启类功能不能用"广播模拟开机"验证，必须真实 reboot。分屏验证则相对直接，装车手动切一下即可。</p>
+</blockquote>
+<hr />
+<h2>七、复用 Checklist（改下一个 App 照着走）</h2>
+<pre><code>[ ] 1. 评估 App 布局性质（竖屏/自适应 = 好改；纯 TV 横屏 = 难改，需窄窗适配）
+[ ] 2. 明确目标：车机分屏必须用 com.luna.music（白名单唯一包名）；普通手机才用原始包名
+[ ] 3. 备份：build.gradle / AndroidManifest.xml 原件另存
+[ ] 4. applicationId 改成 -PtestAppId 可覆盖（车机包构建时注入 com.luna.music）
+[ ] 5. Manifest：application + 入口/主 Activity 补全 configChanges + resizeableActivity + PiP
+[ ] 6. Manifest：去掉所有 screenOrientation 横屏锁
+[ ] 7. 代码层：检查 setRequestedOrientation，只保留全屏播放器的锁
+[ ] 8. 解决构建环境问题（签名/Gradle 版本/local.properties/失效依赖）
+[ ] 9. 打包：arm64；车机分屏包带 -PtestAppId=com.luna.music
+[ ] 10. 模拟器验证：dumpsys 看 resizeable + am start --windowingMode 3 看 mode=3
+[ ] 11. 交付车机实测：进分屏看 UI 是否可用
+[ ] 12. 交付包用带时间戳的唯一文件名，告知路径 + MD5 + 包名
+</code></pre>
+<hr />
+<h2>八、风险与取舍备忘</h2>
+<ul>
+<li><strong>分屏必须用白名单包名</strong>：实测命中 <code>com.luna.music</code> + <code>com.apple.android.music</code> 两个手机端标准音乐包名，车机定制版包名（.iot/.car/.auto）和原始包名进不去；Manifest 声明只是必要不充分条件。别用"与包名无关"的老结论。</li>
+<li><strong>能分屏 ≠ 进三方应用列表</strong>：<code>com.apple.android.music</code> 能分屏但左下角「三方应用」列表消失；要全占只能用 <code>com.luna.music</code>。这是又一套独立机制。</li>
+<li><strong>语音控制与包名无关</strong>：全包名实测通，别再纠结"语音白名单"；真正要保证的是 VoiceReceiver 读对 <code>EXTRA_COMMON_CONTROL_METHOD</code> 键名 + 声明 BYD Action。</li>
+<li><strong>能进分屏 ≠ 分屏里好用</strong>：能放进去只是第一步，窄窗 UI 是否舒服要车机实测。</li>
+<li><strong>第三方源有效性</strong>：本项目订阅里的影视站是外部服务，个别站接口失效与适配无关，别混淆排查方向。</li>
+<li><strong>同名包名冲突</strong>：<code>com.luna.music</code> 与车机自带的真汽水音乐车机版同包名、签名不同无法共存，装我们的包前先卸载真汽水；同理多个自制 App 都用这个包名也会互相覆盖，无法同时安装。</li>
+</ul>
+</body>
+</html>

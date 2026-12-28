@@ -1,0 +1,228 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  package="cn.toside.music.mobile">
+
+    <!-- 获取读写外置存储权限 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 开机自启验证：接收开机/上电/解锁广播 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+      android:name=".MainApplication"
+      android:label="@string/app_name"
+      android:networkSecurityConfig="@xml/network_security_config"
+      android:requestLegacyExternalStorage="true"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher_round"
+      android:allowBackup="false"
+      android:theme="@style/AppTheme"
+      tools:targetApi="n">
+      <!-- 车机「默认音乐应用」：声明本应用可担任系统音乐角色，
+           这样它才会出现在 车机设置 → 应用与服务 → 默认应用 → 音乐 的候选列表里 -->
+      <property
+        android:name="android.app.role.MUSIC"
+        android:value="true" />
+      <activity
+        android:name=".MainActivity"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|fontScale|layoutDirection|navigation|touchscreen|mcc|mnc"
+        android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize"
+        android:resizeableActivity="true"
+        android:supportsPictureInPicture="true"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent-filter>
+        <intent-filter>
+          <!-- 音乐应用身份：系统「默认应用 → 音乐」的候选判定 -->
+          <action android:name="android.intent.action.MEDIA_PLAYER" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <data android:mimeType="audio/*" />
+        </intent-filter>
+        <intent-filter>
+          <action android:name="android.intent.action.VIEW" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <category android:name="android.intent.category.BROWSABLE" />
+          <data android:scheme="lxmusic" android:host="*" />
+        </intent-filter>
+        <intent-filter android:priority="80">
+          <action android:name="android.intent.action.VIEW" />
+          <category android:name="android.intent.category.DEFAULT"/>
+          <category android:name="android.intent.category.OPENABLE"/>
+
+          <data android:scheme="file"/>
+          <data android:scheme="content" />
+          <data android:mimeType="audio/*" />
+          <data android:mimeType="vnd.android.cursor.dir/audio"/>
+          <data android:mimeType="application/ogg"/>
+          <data android:mimeType="application/x-ogg"/>
+        </intent-filter>
+        <intent-filter>
+          <action android:name="android.intent.action.MAIN" />
+          <category android:name="android.intent.category.APP_MUSIC" />
+        </intent-filter>
+        <intent-filter>
+          <action android:name="com.cyanogenmod.eleven.AUDIO_PLAYER"/>
+          <category android:name="android.intent.category.DEFAULT"/>
+        </intent-filter>
+
+        <intent-filter android:priority="80">
+          <!-- <action android:name="android.intent.action.PICK"/> -->
+          <action android:name="android.intent.action.VIEW" />
+          <category android:name="android.intent.category.DEFAULT"/>
+          <category android:name="android.intent.category.OPENABLE"/>
+
+          <data android:scheme="file"/>
+          <data android:scheme="content" />
+          <data android:host="*"/>
+          <data android:mimeType="application/octet-stream"/>
+
+          <data android:mimeType="text/javascript"/>
+          <data android:mimeType="application/x-javascript"/>
+          <data android:mimeType="application/javascript"/>
+          <!-- https://stackoverflow.com/a/66402243 -->
+          <data android:pathPattern=".*\\.js" />
+          <data android:pathPattern=".*\\..*\\.js" />
+          <data android:pathPattern=".*\\..*\\..*\\.js" />
+          <data android:pathSuffix=".js" tools:targetApi="s" />
+
+          <data android:mimeType="application/json"/>
+          <data android:pathPattern=".*\\.json" />
+          <data android:pathPattern=".*\\..*\\.json" />
+          <data android:pathPattern=".*\\..*\\..*\\.json" />
+          <data android:pathSuffix=".json" tools:targetApi="s" />
+
+          <data android:pathPattern=".*\\.lxmc" />
+          <data android:pathPattern=".*\\..*\\.lxmc" />
+          <data android:pathPattern=".*\\..*\\..*\\.lxmc" />
+          <data android:pathSuffix=".lxmc" tools:targetApi="s" />
+        </intent-filter>
+      </activity>
+
+      <!-- 比亚迪小迪 / 酷我车机语音：中转 Activity（部分车机只认 Activity 启动，不认广播） -->
+      <activity
+        android:name=".voice.VoiceRelayActivity"
+        android:excludeFromRecents="true"
+        android:exported="true"
+        android:noHistory="true"
+        android:taskAffinity="${applicationId}.voicerelay"
+        android:theme="@style/VoiceRelayTheme">
+        <intent-filter>
+          <action android:name="cn.kuwo.kwmusicauto.action.STARTAPP" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_BY_TYPE" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_ALBUM" />
+          <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID" />
+          <action android:name="cn.kuwo.kwmusicauto.action.OPEN_FAVORITE_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.vip.PLAY_ALL_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX" />
+          <action android:name="cn.kuwo.kwmusicauto.action.JUMP" />
+          <action android:name="cn.kuwo.kwmusicauto.action.RANDOM_PLAY_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PAGE_OPERATION" />
+          <action android:name="cn.kuwo.music.car.actions" />
+          <!-- 部分车型/版本的小迪用 startActivity 投递，这里与广播通道并行兜底 -->
+          <action android:name="com.byd.action.AUTOVOICE_SEARCH" />
+          <action android:name="com.byd.action.AUTOVOICE_SEARCH_PLUS" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_RANDOM" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_FAVORITE" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_LATELY" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_DOWNLOAD" />
+          <action android:name="com.byd.action.AUTOVOICE_RECOMMEND" />
+          <action android:name="com.byd.action.AUTOVOICE_JUMP_TO" />
+          <category android:name="android.intent.category.LAUNCHER" />
+          <category android:name="android.intent.category.DEFAULT" />
+        </intent-filter>
+      </activity>
+
+      <!-- 比亚迪小迪 / 酷我车机语音：广播接收器 -->
+      <receiver
+        android:name=".voice.VoiceReceiver"
+        android:exported="true">
+        <intent-filter>
+          <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.SEARCH_AND_PLAY_MUSIC_BY_SONGLISTID" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_BY_TYPE" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_ALBUM" />
+          <action android:name="cn.kuwo.kwmusicauto.action.OPEN_FAVORITE_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.vip.PLAY_ALL_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PLAY_MUSIC_INDEX" />
+          <action android:name="cn.kuwo.kwmusicauto.action.STARTAPP" />
+          <action android:name="cn.kuwo.kwmusicauto.action.RANDOM_PLAY_MUSIC" />
+          <action android:name="cn.kuwo.kwmusicauto.action.PAGE_OPERATION" />
+          <action android:name="cn.kuwo.kwmusicauto.action.JUMP" />
+          <action android:name="cn.kuwo.kwmusicauto.action.MEDIA_BUTTON" />
+          <action android:name="cn.kuwo.music.car.actions" />
+          <action android:name="com.byd.action.AUTOVOICE_SEARCH" />
+          <action android:name="com.byd.action.AUTOVOICE_SEARCH_PLUS" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_RANDOM" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_FAVORITE" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_LATELY" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_DOWNLOAD" />
+          <action android:name="com.byd.action.AUTOVOICE_RECOMMEND" />
+          <action android:name="com.byd.action.AUTOVOICE_JUMP_TO" />
+          <!-- 车机媒体控制协议：声明后车机才会把本应用当作可被语音/方向盘控制的
+               媒体应用，并为其分配车机分屏（37 分屏）位置 -->
+          <action android:name="com.byd.action.AUTOVOICE_SKIP_TITLE" />
+          <action android:name="com.byd.action.AUTOVOICE_SKIP_END" />
+          <action android:name="com.byd.action.AUTOVOICE_FORWARD" />
+          <action android:name="com.byd.action.AUTOVOICE_REVERSE" />
+          <action android:name="com.byd.action.AUTOVOICE_PLAY_MODE" />
+          <action android:name="com.byd.action.AUTOVOICE_COMMON_OPERATION" />
+          <action android:name="com.byd.action.AUTOVOICE_COMMON_CONTROL" />
+          <action android:name="com.byd.action.AUTOVOICE_MEDIA_REGISTER" />
+          <action android:name="com.byd.action.AUTO_VOICE_CONTROLLER_REG" />
+        </intent-filter>
+      </receiver>
+
+      <!-- 开机自启接收器：组件保持 enabled，保证开机广播始终可达。
+           是否自启由 BootReceiver 内部读 sp 开关决定（默认 false，用户开启后写 true）。
+           切勿设 android:enabled="false"：车机 directBootAware 静态 receiver 静态禁用后，
+           setComponentEnabledSetting(ENABLED) 在部分 ROM 上无法可靠启用，导致开启后仍不自启。 -->
+      <receiver
+        android:name=".BootReceiver"
+        android:enabled="true"
+        android:exported="true"
+        android:directBootAware="true">
+        <intent-filter android:priority="2147483647">
+          <action android:name="android.intent.action.BOOT_COMPLETED" />
+          <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+          <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+          <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+          <action android:name="android.intent.action.POWER_CONNECTED" />
+          <action android:name="android.intent.action.USER_PRESENT" />
+          <action android:name="android.intent.action.USER_UNLOCKED" />
+        </intent-filter>
+      </receiver>
+
+      <!-- 开机拉起界面的临时前台服务：借前台服务豁免启动 Activity，拉起后自动结束 -->
+      <service
+        android:name=".BootLaunchService"
+        android:enabled="true"
+        android:exported="false" />
+
+      <!-- Define a FileProvider for API24+ -->
+      <!-- note this is the authority name used by other modules like rn-fetch-blob, easy to have conflicts -->
+      <provider
+        android:name="androidx.core.content.FileProvider"
+        android:authorities="${applicationId}.provider"
+        android:exported="false"
+        android:grantUriPermissions="true">
+        <!-- you might need the tools:replace thing to workaround rn-fetch-blob or other definitions of provider -->
+        <!-- just make sure if you "replace" here that you include all the paths you are replacing *plus* the cache path we use -->
+        <meta-data tools:replace="android:resource"
+          android:name="android.support.FILE_PROVIDER_PATHS"
+          android:resource="@xml/file_paths" />
+      </provider>
+    </application>
+</manifest>
