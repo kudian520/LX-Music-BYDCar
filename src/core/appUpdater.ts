@@ -16,6 +16,7 @@ const PROXY_PREFIX = 'https://gh-proxy.com/'
 const RELEASE_API = `https://api.github.com/repos/kudian520/LX-Music-BYDCar/releases/latest`
 const APK_SAVE_PATH = `${temporaryDirectoryPath}/lx-music-update.apk`
 const APPLIED_TAG_KEY = '@app_update_applied_tag'
+const UPDATE_NOTICE_KEY = '@app_update_notice'
 
 export interface AppRelease {
   tag: string
@@ -23,6 +24,33 @@ export interface AppRelease {
   downloadUrl: string
   assetName: string
   size: number
+}
+
+export interface AppUpdateNotice {
+  tag: string
+  body: string
+}
+
+type UpdateNoticeListener = (notice: AppUpdateNotice | null) => void
+
+let currentNotice: AppUpdateNotice | null = null
+const noticeListeners = new Set<UpdateNoticeListener>()
+
+export const getAppUpdateNotice = (): AppUpdateNotice | null => currentNotice
+
+/** 订阅更新红点状态：注册后立即回调当前值 */
+export const subscribeAppUpdateNotice = (listener: UpdateNoticeListener): (() => void) => {
+  noticeListeners.add(listener)
+  listener(currentNotice)
+  return () => {
+    noticeListeners.delete(listener)
+  }
+}
+
+const setAppUpdateNotice = (notice: AppUpdateNotice | null): void => {
+  currentNotice = notice
+  noticeListeners.forEach(listener => listener(notice))
+  void saveData(UPDATE_NOTICE_KEY, notice ? JSON.stringify(notice) : '').catch(() => {})
 }
 
 interface GithubRelease {
@@ -96,6 +124,9 @@ export const checkAppUpdate = async(
     if (ignored === tag) hasUpdate = false
   }
 
+  // 同步更新红点提示与最新版本号缓存
+  setAppUpdateNotice(hasUpdate ? { tag, body: info.body ?? '' } : null)
+
   return {
     hasUpdate,
     release: {
@@ -110,7 +141,26 @@ export const checkAppUpdate = async(
 
 export const markAppUpdateHandled = async(tag: string): Promise<void> => {
   await saveData(APPLIED_TAG_KEY, tag)
+  setAppUpdateNotice(null)
 }
+
+/** 启动时恢复上次检测到的更新提示（若已升到该版本则不再提示） */
+void (async() => {
+  try {
+    const raw = await getData<string>(UPDATE_NOTICE_KEY)
+    if (!raw) return
+    const saved = JSON.parse(raw) as AppUpdateNotice
+    const savedParsed = parseVersion(saved?.tag ?? '')
+    const currentParsed = parseVersion(process.versions.app ?? '1.9.66')
+    if (savedParsed && currentParsed && compareVersion(savedParsed, currentParsed) <= 0) {
+      setAppUpdateNotice(null)
+    } else if (saved?.tag) {
+      setAppUpdateNotice({ tag: saved.tag, body: saved.body ?? '' })
+    }
+  } catch {
+    // 缓存损坏时忽略，等待下次检查覆盖
+  }
+})()
 
 let downloadJobId: number | null = null
 
@@ -180,7 +230,7 @@ export const checkAppUpdateOnColdStart = (): void => {
   setTimeout(() => {
     void (async() => {
       try {
-        const result = await checkAppUpdate(process.versions.app ?? '1.9.65', { respectIgnored: true })
+        const result = await checkAppUpdate(process.versions.app ?? '1.9.66', { respectIgnored: true })
         if (!result.hasUpdate) return
         const { showAppUpdateModal } = await import('@/navigation/utils')
         showAppUpdateModal(result.release)

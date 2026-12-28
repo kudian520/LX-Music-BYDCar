@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 
 import Section from '../components/Section'
@@ -12,22 +12,28 @@ import {
   cancelAppUpdateDownload,
   checkAppUpdate,
   downloadAppUpdate,
+  getAppUpdateNotice,
   installAppUpdate,
   markAppUpdateHandled,
+  subscribeAppUpdateNotice,
   type AppRelease,
+  type AppUpdateNotice,
 } from '@/core/appUpdater'
 
 type UpdateStatus = 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'downloaded' | 'error'
 
-const currentVer = process.versions.app ?? '1.9.65'
+const currentVer = process.versions.app ?? '1.9.66'
 
 export default memo(() => {
   const theme = useTheme()
   const [status, setStatus] = useState<UpdateStatus>('idle')
   const [release, setRelease] = useState<AppRelease | null>(null)
+  const [notice, setNotice] = useState<AppUpdateNotice | null>(getAppUpdateNotice())
   const [error, setError] = useState('')
   const [progress, setProgress] = useState({ current: 0, total: 0 })
   const canceledRef = useRef(false)
+
+  useEffect(() => subscribeAppUpdateNotice(setNotice), [])
 
   const linkStyle = {
     ...styles.text,
@@ -40,9 +46,9 @@ export default memo(() => {
     color: theme['c-primary-font'],
   } as const
 
-  const handleCheck = async() => {
+  const handleCheck = useCallback(async(quiet = false) => {
     if (status === 'checking' || status === 'downloading') return
-    setStatus('checking')
+    if (!quiet) setStatus('checking')
     setError('')
     try {
       const result = await checkAppUpdate(currentVer)
@@ -50,9 +56,16 @@ export default memo(() => {
       setStatus(result.hasUpdate ? 'available' : 'latest')
     } catch (err: any) {
       setError(err?.message ?? String(err))
-      setStatus('error')
+      if (!quiet) setStatus('error')
     }
-  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status])
+
+  // 进入关于页时若尚无更新提示，静默检查一次以显示最新版本号和红点
+  useEffect(() => {
+    if (!getAppUpdateNotice()) void handleCheck(true)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleDownload = async() => {
     if (!release || status === 'downloading') return
@@ -92,11 +105,18 @@ export default memo(() => {
     ? Math.min(100, Math.round(progress.current / progress.total * 100))
     : 0
 
+  const latestTag = notice?.tag ?? release?.tag ?? ''
+
   return (
     <Section title="关于">
       <View style={styles.part}>
         <Text style={styles.text}>当前版本：{currentVer}</Text>
       </View>
+      {latestTag ? (
+        <View style={styles.part}>
+          <Text style={notice ? styles.latestText : styles.text}>最新版本：{latestTag}</Text>
+        </View>
+      ) : null}
       <View style={styles.part}>
         <Text style={styles.text}>作者：酷点</Text>
       </View>
@@ -108,18 +128,21 @@ export default memo(() => {
       </View>
 
       <View style={styles.updateBox}>
-        <Text style={subTitleStyle}>在线更新</Text>
+        <View style={styles.updateTitle}>
+          <Text style={{ ...subTitleStyle, marginBottom: 0 }}>在线更新</Text>
+          {notice ? <View style={styles.redDot} /> : null}
+        </View>
         <View style={styles.btnRow}>
           <Button
             disabled={status === 'checking' || status === 'downloading'}
-            onPress={handleCheck}
+            onPress={() => { void handleCheck() }}
           >
             {status === 'checking' ? '检查中...' : '检查更新'}
           </Button>
           {status === 'available' ? <Button onPress={handleDownload}>下载并安装</Button> : null}
-          {status === 'available' ? <Button onPress={handleIgnore}>忽略此版本</Button> : null}
+          {status === 'available' ? <Button onPress={() => { void handleIgnore() }}>忽略此版本</Button> : null}
           {status === 'downloading' ? <Button onPress={handleCancel}>取消下载</Button> : null}
-          {status === 'error' ? <Button onPress={handleCheck}>重试</Button> : null}
+          {status === 'error' ? <Button onPress={() => { void handleCheck() }}>重试</Button> : null}
           {status === 'downloaded' ? <Button onPress={handleDownload}>重新安装</Button> : null}
         </View>
 
@@ -169,6 +192,24 @@ const styles = createStyle({
     fontSize: 14,
     fontWeight: 'bold',
     marginBottom: 6,
+  },
+  latestText: {
+    fontSize: 14,
+    color: '#e64545',
+    fontWeight: 'bold',
+    textAlignVertical: 'bottom',
+  },
+  updateTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  redDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: 6,
+    backgroundColor: '#e64545',
   },
   subTitle: {
     fontSize: 14,

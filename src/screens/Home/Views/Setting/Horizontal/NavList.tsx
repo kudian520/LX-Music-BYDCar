@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { View, TouchableOpacity, FlatList, type FlatListProps } from 'react-native'
 
 import { Icon } from '@/components/common/Icon'
@@ -9,15 +9,17 @@ import Text from '@/components/common/Text'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
 import { useI18n } from '@/lang'
+import { getAppUpdateNotice, subscribeAppUpdateNotice } from '@/core/appUpdater'
 
 type FlatListType = FlatListProps<SettingScreenIds>
 
 const ITEM_HEIGHT = scaleSizeH(40)
 
-const ListItem = memo(({ id, activeId, onPress }: {
+const ListItem = memo(({ id, activeId, hasUpdate, onPress }: {
   onPress: (item: SettingScreenIds) => void
   activeId: string
   id: SettingScreenIds
+  hasUpdate: boolean
 }) => {
   const theme = useTheme()
   const t = useI18n()
@@ -37,13 +39,9 @@ const ListItem = memo(({ id, activeId, onPress }: {
       }
       <TouchableOpacity style={styles.listName} onPress={handlePress}>
         <Text numberOfLines={1} size={16} color={active ? theme['c-primary-font'] : theme['c-font']}>{t(`setting_${id}`)}</Text>
+        {hasUpdate ? <View style={styles.redDot} /> : null}
       </TouchableOpacity>
     </View>
-  )
-}, (prevProps, nextProps) => {
-  return !!(prevProps.id === nextProps.id &&
-    prevProps.activeId != nextProps.id &&
-    nextProps.activeId != nextProps.id
   )
 })
 
@@ -53,6 +51,9 @@ export default ({ onChangeId }: {
 }) => {
   const flatListRef = useRef<FlatList>(null)
   const [activeId, setActiveId] = useState(global.lx.settingActiveId)
+  const [hasUpdate, setHasUpdate] = useState(() => getAppUpdateNotice() !== null)
+
+  useEffect(() => subscribeAppUpdateNotice(notice => setHasUpdate(notice !== null)), [])
 
   const handleChangeId = (id: SettingScreenIds) => {
     onChangeId(id)
@@ -65,6 +66,7 @@ export default ({ onChangeId }: {
       key={item}
       id={item}
       activeId={activeId}
+      hasUpdate={item === 'about' && hasUpdate}
       onPress={handleChangeId}
     />
   )
@@ -120,11 +122,20 @@ const styles = createStyle({
     // height: 46,
     // paddingTop: 12,
     // paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
     flexGrow: 1,
     flexShrink: 1,
     paddingLeft: 5,
     // backgroundColor: 'rgba(0,0,0,0.1)',
+  },
+  redDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginLeft: 4,
+    backgroundColor: '#e64545',
   },
 })
 

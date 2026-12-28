@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { View, TouchableOpacity, ScrollView } from 'react-native'
 
 import { useTheme } from '@/store/theme/hook'
@@ -7,12 +7,14 @@ import Text from '@/components/common/Text'
 import { SETTING_SCREENS, type SettingScreenIds } from '../Main'
 import { useI18n } from '@/lang'
 import { BorderRadius, BorderWidths } from '@/theme'
+import { getAppUpdateNotice, subscribeAppUpdateNotice } from '@/core/appUpdater'
 
 
-const ListItem = memo(({ id, activeId, onPress }: {
+const ListItem = memo(({ id, activeId, hasUpdate, onPress }: {
   onPress: (item: SettingScreenIds) => void
   activeId: string
   id: SettingScreenIds
+  hasUpdate: boolean
 }) => {
   const theme = useTheme()
   const t = useI18n()
@@ -27,13 +29,9 @@ const ListItem = memo(({ id, activeId, onPress }: {
     <View style={{ ...styles.listItem, backgroundColor: active ? theme['c-primary-background-active'] : 'transparent' }}>
       <TouchableOpacity style={styles.listName} onPress={handlePress}>
         <Text numberOfLines={1} color={active ? theme['c-primary-font'] : theme['c-font']}>{t(`setting_${id}`)}</Text>
+        {hasUpdate ? <View style={styles.redDot} /> : null}
       </TouchableOpacity>
     </View>
-  )
-}, (prevProps, nextProps) => {
-  return !!(prevProps.id === nextProps.id &&
-    prevProps.activeId != nextProps.id &&
-    nextProps.activeId != nextProps.id
   )
 })
 
@@ -42,7 +40,10 @@ export default ({ onChangeId }: {
   onChangeId: (id: SettingScreenIds) => void
 }) => {
   const [activeId, setActiveId] = useState(global.lx.settingActiveId)
+  const [hasUpdate, setHasUpdate] = useState(() => getAppUpdateNotice() !== null)
   const theme = useTheme()
+
+  useEffect(() => subscribeAppUpdateNotice(notice => setHasUpdate(notice !== null)), [])
 
   const handleChangeId = useCallback((id: SettingScreenIds) => {
     onChangeId(id)
@@ -54,7 +55,7 @@ export default ({ onChangeId }: {
   return (
     <ScrollView horizontal style={{ ...styles.container, borderBottomColor: theme['c-border-background'] }} contentContainerStyle={styles.contentContainer} keyboardShouldPersistTaps={'always'}>
       {
-        SETTING_SCREENS.map(id => <ListItem key={id} id={id} activeId={activeId} onPress={handleChangeId} />)
+        SETTING_SCREENS.map(id => <ListItem key={id} id={id} activeId={activeId} hasUpdate={id === 'about' && hasUpdate} onPress={handleChangeId} />)
       }
     </ScrollView>
   )
@@ -94,10 +95,18 @@ const styles = createStyle({
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   listName: {
+    flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     flex: 1,
     // paddingLeft: 5,
     // backgroundColor: 'rgba(0,0,0,0.1)',
+  },
+  redDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginLeft: 4,
+    backgroundColor: '#e64545',
   },
 })
