@@ -10,10 +10,10 @@ import {
 import { installApk } from '@/utils/nativeModules/utils'
 import { getData, saveData } from '@/plugins/storage'
 
-export const REPO_URL = 'https://github.com/playboy518/LX-Music-BYDCar'
+export const REPO_URL = 'https://github.com/kudian520/LX-Music-BYDCar'
 
 const PROXY_PREFIX = 'https://gh-proxy.com/'
-const RELEASE_API = `https://api.github.com/repos/playboy518/LX-Music-BYDCar/releases/latest`
+const RELEASE_API = `https://api.github.com/repos/kudian520/LX-Music-BYDCar/releases/latest`
 const APK_SAVE_PATH = `${temporaryDirectoryPath}/lx-music-update.apk`
 const APPLIED_TAG_KEY = '@app_update_applied_tag'
 
