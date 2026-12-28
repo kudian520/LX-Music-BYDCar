@@ -85,7 +85,7 @@
 ### 5. 内置音源与默认源失效自愈
 
 - **音源随包内置**：精选社区音源脚本直接打包在 `src/core/init/userApi/builtInApis/scripts.ts`，首次安装自动导入，不依赖运行时联网拉取。
-- **检查音源更新**：设置 → 基本设置 →「检查音源更新」可从 GitHub 音源发布仓库查询最新 release 并一键更新，仅导入「优质」分类音源、覆盖同名旧源；经 `gh-proxy` 中转，避开车机直连 GitHub 失败的问题。
+- **检查音源更新**：设置 → 音源设置 →「检查音源更新」可从 GitHub 音源发布仓库查询最新 release 并一键更新，仅导入「优质」分类音源、覆盖同名旧源；经 `gh-proxy` 中转，避开车机直连 GitHub 失败的问题。
 - 内置源带版本号（`BUILT_IN_USER_APIS_VERSION`），只有版本变化才触发「删旧同名源 → 重导全部」，用户手动导入的其它源保留。
 - **默认源自愈**：启动时会校验 `common.apiSource` 是否仍存在于源列表，若失效则自动回落默认源并写回设置；该校验放在版本判断之外，换包后即使残留失效旧 id 也能恢复，用户手动选的有效源不受影响。
 - 音频播放链接缓存 15 分钟 TTL，导入/移除音源后自动清空缓存。
@@ -99,19 +99,6 @@
 - **评论数角标全音源保留**：保留所有平台的评论入口，角标仅对网易云请求并做切歌重置与竞态保护。
 - 桌面歌词透明背景与锁定解耦；语音 pending 残留重启重放修复；免唤醒切歌 150ms 按方向去重；歌单下拉刷新防卡死；抽屉方向实时跟随；车机下载 / 缓存目录改用应用内目录浏览器（`ChoosePath.show({ dirOnly: true })`），绕开 DocumentsUI SAF 在车机上无法选目录的问题。
 
-### 7. 工程、构建与交付
-
-- **node_modules 外置（junction）**：597M 依赖移到 `D:\workbuddytools\lxnm\node_modules`，项目根 `node_modules` 为指向它的 Windows junction；`metro.config.js` 用动态 `fs.realpathSync('node_modules')` 纳入 `watchFolders` 与 `resolver.nodeModulesPaths`，避免 Metro 报模块找不到。
-- **换机一键脚本（仅本地留底，不随本公开仓库发布）**：`setup-new-machine.bat` + `setup-new-machine.ps1`（UTF-8 with BOM），自动探测 SDK / 工具链、重建 junction、配置本地 Gradle，详见本地 `换机配置说明.md`。
-- **正式 release 签名**：统一使用正式签名 `android/app/lxmusic-release.jks`（alias `lxmusic`），配置写在 `android/keystore.properties`。**签名文件与含密码的配置不随本公开仓库上传**，见下方编译说明。
-- **构建命令**（统一只打 arm64）：
-
-```bash
-cd android
-JAVA_HOME=D:/workbuddytools/jdk-17/jdk-17 ./gradlew assembleRelease \
-  -PtestAppId=com.luna.music -PreactNativeArchitectures=arm64-v8a --no-daemon
-```
-
 ---
 
 ## 安装与升级（比亚迪海狮05 DMi）
@@ -121,20 +108,7 @@ JAVA_HOME=D:/workbuddytools/jdk-17/jdk-17 ./gradlew assembleRelease \
 3. 需要开机自启：设置 → 基本设置第一行打开「开机自启动」，并按弹窗去车机自启动权限页放行；按需要决定是否打开「启动后自动播放」。
 4. 需要仪表盘歌词：设置 → 桌面歌词 → 打开「显示仪表盘歌词」并授予悬浮窗权限，再按需单独调颜色 / 字号 / 背景 / 位置；中控桌面歌词开关互不影响。
 
-## 自己编译
-
-环境：JDK 17、Android SDK Platform 36 / Build-Tools 35 / NDK 26、Node.js。
-
-1. `npm ci`
-2. 准备签名：把正式 `.jks` 放到 `android/app/`，在 `android/keystore.properties` 中填写：
-   ```properties
-   storeFile=<你的签名文件名>
-   storePassword=<store 密码>
-   keyAlias=<别名>
-   keyPassword=<key 密码>
-   ```
-   （该文件与 `*.jks` / `*.keystore` 已在 `.gitignore` 中排除，不会误传仓库。）
-3. 执行上面的 `assembleRelease` 命令，产物在 `android/app/build/outputs/apk/release/`。
+> 正式签名文件与含密码配置仅本地留底，不随本仓库发布；自行打包需自备签名。
 
 ## 来源与感谢
 
