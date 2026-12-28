@@ -26,10 +26,8 @@ export interface AppRelease {
   size: number
 }
 
-export interface AppUpdateNotice {
-  tag: string
-  body: string
-}
+/** 红点提示缓存完整的 release 信息，保证取消弹窗后关于页可直接展示更新内容与下载按钮 */
+export type AppUpdateNotice = AppRelease
 
 type UpdateNoticeListener = (notice: AppUpdateNotice | null) => void
 
@@ -124,19 +122,17 @@ export const checkAppUpdate = async(
     if (ignored === tag) hasUpdate = false
   }
 
-  // 同步更新红点提示与最新版本号缓存
-  setAppUpdateNotice(hasUpdate ? { tag, body: info.body ?? '' } : null)
-
-  return {
-    hasUpdate,
-    release: {
-      tag,
-      body: info.body ?? '',
-      downloadUrl: asset.browser_download_url,
-      assetName: asset.name ?? 'update.apk',
-      size: asset.size ?? 0,
-    },
+  const release: AppRelease = {
+    tag,
+    body: info.body ?? '',
+    downloadUrl: asset.browser_download_url,
+    assetName: asset.name ?? 'update.apk',
+    size: asset.size ?? 0,
   }
+  // 同步更新红点提示与最新版本号缓存
+  setAppUpdateNotice(hasUpdate ? release : null)
+
+  return { hasUpdate, release }
 }
 
 export const markAppUpdateHandled = async(tag: string): Promise<void> => {
@@ -144,18 +140,19 @@ export const markAppUpdateHandled = async(tag: string): Promise<void> => {
   setAppUpdateNotice(null)
 }
 
-/** 启动时恢复上次检测到的更新提示（若已升到该版本则不再提示） */
+/** 启动时恢复上次检测到的更新提示（若已升到该版本或缓存不完整则不再提示） */
 void (async() => {
   try {
     const raw = await getData<string>(UPDATE_NOTICE_KEY)
     if (!raw) return
     const saved = JSON.parse(raw) as AppUpdateNotice
     const savedParsed = parseVersion(saved?.tag ?? '')
-    const currentParsed = parseVersion(process.versions.app ?? '1.9.66')
-    if (savedParsed && currentParsed && compareVersion(savedParsed, currentParsed) <= 0) {
+    const currentParsed = parseVersion(process.versions.app ?? '1.9.67')
+    if (!saved?.tag || !saved?.downloadUrl ||
+      (savedParsed && currentParsed && compareVersion(savedParsed, currentParsed) <= 0)) {
       setAppUpdateNotice(null)
-    } else if (saved?.tag) {
-      setAppUpdateNotice({ tag: saved.tag, body: saved.body ?? '' })
+    } else {
+      setAppUpdateNotice(saved)
     }
   } catch {
     // 缓存损坏时忽略，等待下次检查覆盖
@@ -230,7 +227,7 @@ export const checkAppUpdateOnColdStart = (): void => {
   setTimeout(() => {
     void (async() => {
       try {
-        const result = await checkAppUpdate(process.versions.app ?? '1.9.66', { respectIgnored: true })
+        const result = await checkAppUpdate(process.versions.app ?? '1.9.67', { respectIgnored: true })
         if (!result.hasUpdate) return
         const { showAppUpdateModal } = await import('@/navigation/utils')
         showAppUpdateModal(result.release)

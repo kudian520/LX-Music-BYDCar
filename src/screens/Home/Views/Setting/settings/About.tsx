@@ -22,18 +22,28 @@ import {
 
 type UpdateStatus = 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'downloaded' | 'error'
 
-const currentVer = process.versions.app ?? '1.9.66'
+const currentVer = process.versions.app ?? '1.9.67'
 
 export default memo(() => {
   const theme = useTheme()
-  const [status, setStatus] = useState<UpdateStatus>('idle')
-  const [release, setRelease] = useState<AppRelease | null>(null)
-  const [notice, setNotice] = useState<AppUpdateNotice | null>(getAppUpdateNotice())
+  const initialNotice = getAppUpdateNotice()
+  const [status, setStatus] = useState<UpdateStatus>(initialNotice ? 'available' : 'idle')
+  const [release, setRelease] = useState<AppRelease | null>(initialNotice)
+  const [notice, setNotice] = useState<AppUpdateNotice | null>(initialNotice)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState({ current: 0, total: 0 })
   const canceledRef = useRef(false)
 
-  useEffect(() => subscribeAppUpdateNotice(setNotice), [])
+  // 冷启动弹窗点「取消」后提示仍在，进入关于页直接展示最新版本号、红点与更新内容
+  useEffect(() => subscribeAppUpdateNotice(next => {
+    setNotice(next)
+    if (next) {
+      setRelease(next)
+      setStatus(prev => prev === 'downloading' || prev === 'checking' ? prev : 'available')
+    } else {
+      setStatus(prev => prev === 'downloading' || prev === 'checking' ? prev : 'latest')
+    }
+  }), [])
 
   const linkStyle = {
     ...styles.text,
