@@ -101,7 +101,7 @@
 ### 7. 工程、构建与交付
 
 - **node_modules 外置（junction）**：597M 依赖移到 `D:\workbuddytools\lxnm\node_modules`，项目根 `node_modules` 为指向它的 Windows junction；`metro.config.js` 用动态 `fs.realpathSync('node_modules')` 纳入 `watchFolders` 与 `resolver.nodeModulesPaths`，避免 Metro 报模块找不到。
-- **换机一键脚本**：`setup-new-machine.bat` + `setup-new-machine.ps1`（UTF-8 with BOM），自动探测 SDK / 工具链、重建 junction、配置本地 Gradle，见 `换机配置说明.md`。
+- **换机一键脚本（仅本地留底，不随本公开仓库发布）**：`setup-new-machine.bat` + `setup-new-machine.ps1`（UTF-8 with BOM），自动探测 SDK / 工具链、重建 junction、配置本地 Gradle，详见本地 `换机配置说明.md`。
 - **正式 release 签名**：统一使用正式签名 `android/app/lxmusic-release.jks`（alias `lxmusic`），配置写在 `android/keystore.properties`。**签名文件与含密码的配置不随本公开仓库上传**，见下方编译说明。
 - **构建命令**（统一只打 arm64）：
 
