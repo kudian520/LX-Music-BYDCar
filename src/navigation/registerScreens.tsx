@@ -23,11 +23,13 @@ import {
   ARTIST_DETAIL_SCREEN,
   ALBUM_DETAIL_SCREEN,
   VERSION_MODAL,
+  APP_UPDATE_MODAL,
   PACT_MODAL,
   SYNC_MODE_MODAL,
   // SETTING_SCREEN,
 } from './screenNames'
 import VersionModal from './components/VersionModal'
+import AppUpdateModal from './components/AppUpdateModal'
 import PactModal from './components/PactModal'
 import SyncModeModal from './components/SyncModeModal'
 
@@ -54,6 +56,7 @@ export default () => {
   Navigation.registerComponent(ARTIST_DETAIL_SCREEN, () => WrappedComponent(ArtistDetail))
   Navigation.registerComponent(ALBUM_DETAIL_SCREEN, () => WrappedComponent(AlbumDetail))
   Navigation.registerComponent(VERSION_MODAL, () => WrappedComponent(VersionModal))
+  Navigation.registerComponent(APP_UPDATE_MODAL, () => WrappedComponent(AppUpdateModal))
   Navigation.registerComponent(PACT_MODAL, () => WrappedComponent(PactModal))
   Navigation.registerComponent(SYNC_MODE_MODAL, () => WrappedComponent(SyncModeModal))
   // Navigation.registerComponent(SETTING_SCREEN, () => WrappedComponent(Setting))

@@ -58,7 +58,10 @@ const compareVersion = (a: number[], b: number[]): number => {
 }
 
 /** 查询仓库最新 release：先经 gh-proxy，失败则兜底直连原始 GitHub API */
-export const checkAppUpdate = async(currentVersion: string): Promise<{
+export const checkAppUpdate = async(
+  currentVersion: string,
+  options: { respectIgnored?: boolean } = {},
+): Promise<{
   hasUpdate: boolean
   release: AppRelease
 }> => {
@@ -86,6 +89,11 @@ export const checkAppUpdate = async(currentVersion: string): Promise<{
   } else {
     const applied = await getData<string>(APPLIED_TAG_KEY)
     hasUpdate = applied !== tag
+  }
+  // 冷启动自动检查要尊重「忽略此版本」；关于页手动检查仍可看到新版本
+  if (hasUpdate && options.respectIgnored) {
+    const ignored = await getData<string>(APPLIED_TAG_KEY)
+    if (ignored === tag) hasUpdate = false
   }
 
   return {
@@ -161,4 +169,24 @@ export const downloadAppUpdate = async(
 export const installAppUpdate = async(path: string): Promise<void> => {
   const authority = `${appPackageName || 'com.luna.music'}.provider`
   await installApk(path, authority)
+}
+
+// 仅在用户手动点击图标启动（pushHome）时调用；开机自启的无界面初始化不走这里。
+// 整个进程生命周期只检查一次，检查失败静默忽略，不打扰正常使用。
+let coldStartUpdateChecked = false
+export const checkAppUpdateOnColdStart = (): void => {
+  if (coldStartUpdateChecked) return
+  coldStartUpdateChecked = true
+  setTimeout(() => {
+    void (async() => {
+      try {
+        const result = await checkAppUpdate(process.versions.app ?? '1.9.65', { respectIgnored: true })
+        if (!result.hasUpdate) return
+        const { showAppUpdateModal } = await import('@/navigation/utils')
+        showAppUpdateModal(result.release)
+      } catch (err) {
+        console.warn('[appUpdater] cold start check skipped:', err)
+      }
+    })()
+  }, 2500)
 }

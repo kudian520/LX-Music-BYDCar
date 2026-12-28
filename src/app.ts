@@ -65,6 +65,8 @@ void Promise.all([getFontSize(), windowSizeTools.init()]).then(async([fontSize])
       // 用户已手动打开界面：收掉开机引导前台服务，交回 Activity + RNTP 保活
       stopBootService()
       if (handlePushedHomeScreen) void handlePushedHomeScreen()
+      // 仅手动点图标启动时静默检查更新；无界面开机自启不加载此模块、不弹窗
+      void import('@/core/appUpdater').then(m => m.checkAppUpdateOnColdStart())
     } catch (err: any) {
       void tipDialog({
         title: 'Error',

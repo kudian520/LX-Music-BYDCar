@@ -1,10 +1,12 @@
 import { Navigation } from 'react-native-navigation'
 import {
   VERSION_MODAL,
+  APP_UPDATE_MODAL,
   PACT_MODAL,
   SYNC_MODE_MODAL,
 } from './screenNames'
 import themeState from '@/store/theme/state'
+import { type AppRelease } from '@/core/appUpdater'
 
 
 export const getStatusBarStyle = (isDark: boolean) => isDark ? 'light' : 'dark'
@@ -108,6 +110,34 @@ export const showVersionModal = () => {
         //     },
         //   },
         // },
+      },
+    },
+  })
+}
+
+export const showAppUpdateModal = (release: AppRelease) => {
+  const theme = themeState.theme
+
+  void Navigation.showOverlay({
+    component: {
+      name: APP_UPDATE_MODAL,
+      passProps: { release },
+      options: {
+        layout: {
+          componentBackgroundColor: 'transparent',
+        },
+        overlay: {
+          interceptTouchOutside: true,
+        },
+        statusBar: {
+          drawBehind: true,
+          visible: true,
+          style: getStatusBarStyle(theme.isDark),
+          backgroundColor: 'transparent',
+        },
+        navigationBar: {
+          backgroundColor: theme['c-content-background'],
+        },
       },
     },
   })
