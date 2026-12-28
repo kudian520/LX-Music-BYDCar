@@ -102,3 +102,7 @@ src/utils/nativeModules/cryptoTest.ts
 .workbuddy/
 .vscode/
 
+# 本地音源素材目录与换机配置说明：仅保留在本地，不上传公开仓库
+/yinyuan/
+/换机配置说明.md
+
