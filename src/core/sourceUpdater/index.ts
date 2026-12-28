@@ -9,8 +9,13 @@ import { parseZip, bytesToString, isJsEntry, isPremiumEntry } from './zip'
 
 // gh-proxy 中转，绕开车机直连 GitHub 失败的问题
 // 用法：https://gh-proxy.com/ + 原始 github/api 链接
+// 代理失败时兜底直连原始链接，避免单一代理失效导致整个更新功能不可用
 const PROXY_PREFIX = 'https://gh-proxy.com/'
 const RELEASE_API = 'https://api.github.com/repos/guoyue2010/lxmusic-/releases/latest'
+const PROXY_API_TIMEOUT = 10000
+const DIRECT_API_TIMEOUT = 20000
+const PROXY_DOWNLOAD_TIMEOUT = 20000
+const DIRECT_DOWNLOAD_TIMEOUT = 60000
 // 本地记录已应用的 release tag
 const VERSION_KEY = '@lx_source_updater_tag'
 // 默认源名（与 builtInApis/index.ts 一致），当前源被删时回落
@@ -42,15 +47,25 @@ export interface CheckResult {
   latest: ReleaseInfo
 }
 
-/** 查询最新 release（经 gh-proxy 代理 GitHub API） */
-export const checkLatestRelease = async(): Promise<CheckResult> => {
-  const url = `${PROXY_PREFIX}${RELEASE_API}`
-  const resp = await httpFetch(url, { method: 'get', timeout: 20000 }).promise
+const fetchReleaseJson = async(url: string, timeout: number): Promise<GithubRelease> => {
+  const resp = await httpFetch(url, { method: 'get', timeout }).promise
   if (!resp.ok || !resp.body || typeof resp.body !== 'object') {
     throw new Error(`查询失败 (${resp.statusCode})`)
   }
   const release = resp.body as GithubRelease
   if (!release.tag_name) throw new Error('返回数据异常')
+  return release
+}
+
+/** 查询最新 release：先经 gh-proxy，失败则兜底直连 GitHub API */
+export const checkLatestRelease = async(): Promise<CheckResult> => {
+  let release: GithubRelease
+  try {
+    release = await fetchReleaseJson(`${PROXY_PREFIX}${RELEASE_API}`, PROXY_API_TIMEOUT)
+  } catch (err) {
+    console.warn('[sourceUpdater] proxy api failed, fallback to direct:', err)
+    release = await fetchReleaseJson(RELEASE_API, DIRECT_API_TIMEOUT)
+  }
 
   const zipAsset = (release.assets ?? []).find(asset => /\.zip$/i.test(asset.name))
   if (!zipAsset) throw new Error('未找到音源压缩包')
@@ -95,14 +110,23 @@ const downloadBinary = (url: string, timeout: number): Promise<Uint8Array> => {
   })
 }
 
+/** 下载 zip：先经 gh-proxy，失败则兜底直连原始 release 地址 */
+const downloadWithFallback = async(url: string): Promise<Uint8Array> => {
+  try {
+    return await downloadBinary(`${PROXY_PREFIX}${url}`, PROXY_DOWNLOAD_TIMEOUT)
+  } catch (err) {
+    console.warn('[sourceUpdater] proxy download failed, fallback to direct:', err)
+    return downloadBinary(url, DIRECT_DOWNLOAD_TIMEOUT)
+  }
+}
+
 /**
  * 下载最新音源 zip、解压、只导入「优质」目录的 js，并替换同名旧源。
  * 全程手动触发，不写开机/后台逻辑。
  */
 export const applyLatestRelease = async(latest: ReleaseInfo): Promise<ApplyResult> => {
   // 1. 下载 zip（二进制）
-  const url = `${PROXY_PREFIX}${latest.downloadUrl}`
-  const buffer = await downloadBinary(url, 60000)
+  const buffer = await downloadWithFallback(latest.downloadUrl)
 
   // 2. 解压并筛选「优质」目录下的 js。
   //    目录名是 GBK 编码，Hermes 下解码器可能不可用，因此直接按原始字节判断。
