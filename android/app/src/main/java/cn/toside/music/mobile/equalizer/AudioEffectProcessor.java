@@ -25,23 +25,27 @@ public class AudioEffectProcessor extends BaseAudioProcessor {
     private static final float MAX_GAIN_DB = 12f;
 
     // ===== 响度归一化（与所选音效无关，始终启用）=====
-    // 对齐桌面端 MP3 音量统一工具（ffmpeg loudnorm=I=-14:TP=-1.0:LRA=7，EBU R128）的听感。
-    // 实测该工具输出约 -13~-14dBFS RMS。要让实时链路达到同等响度，目标 RMS 取 0.32。
-    // 关键：增益只由 RMS 决定（响度优先），峰值不再压制整体增益——
-    // 旧版用 peakSafeGain=MAX_PEAK/peakEnv 取 min，峰值高的歌整首被压低，听感偏轻；
-    // 现在改为「先按响度放大、再由 limiter 兜底」，与 loudnorm 的处理顺序一致。
-    private static final float TARGET_RMS = 0.32f;
+    // 【方案 A：整曲固定增益，2026-12-29 改】
+    // 旧版按每个音频 buffer 的实时 RMS 做 AGC（逐帧 push/pull），
+    // 与桌面端已用 ffmpeg loudnorm=I=-14:TP=-1.0:LRA=7 统一过的 MP3 叠加后，
+    // 会把保留下来的乐句动态反向补偿，表现为播放中忽高忽低 / pumping。
+    // 现在改为：切歌后仅在前若干秒估算一次整曲平均 RMS，收敛出固定增益并锁定，
+    // 播放中不再随乐句改变增益；只在切歌 / seek / 开关切换时重新估算。
+    // 目标 RMS = 0.20（-14.0dBFS），与 loudnorm 的 -14 LUFS 输出对齐，
+    // 已物理统一过的本地 MP3 固定增益接近 1.0，几乎不再介入。
+    private static final float TARGET_RMS = 0.20f;
     private static final float MIN_GAIN = 0.45f;
     private static final float MAX_GAIN = 8.0f;
-    // 包络跟随：信号变响时快（尽快压下来防破音），变轻时慢（避免 pumping 呼吸感）
-    private static final float ENV_ATTACK = 0.12f;
-    private static final float ENV_RELEASE = 0.008f;
-    // 增益平滑非对称：降增益快（切到大声歌立即压下来），升增益慢（避免呼吸感）。
-    private static final float GAIN_DOWN = 0.30f;
-    private static final float GAIN_UP = 0.10f;
-    // limiter 阈值前移：0.90 → 0.70，更早、更软地压住峰值，
-    // 避免信号顶到满刻度硬削波；配合 tanh 在 [-1,1] 内平滑收敛。
-    private static final float LIMITER_THRESHOLD = 0.70f;
+    // 估算窗口：累计有效声音满 8 秒即锁定（覆盖前奏+主歌，估算更接近整曲均值）；
+    // 若整首开头极弱，总时长满 12 秒强制锁定
+    private static final float ESTIMATE_ACTIVE_SECONDS = 8.0f;
+    private static final float ESTIMATE_MAX_SECONDS = 12.0f;
+    // 估算阶段增益收敛系数（按 buffer 计，平缓趋近整曲均值，不随乐句起伏）
+    private static final float GAIN_CONVERGE = 0.05f;
+    // 噪声门：低于 -66dBFS 的静音 / 底噪不参与整曲平均，避免把增益抬得过高
+    private static final float NOISE_GATE_RMS = 0.0005f;
+    // tanh 软限幅阈值：只兜峰值，不参与增益决策，避免硬削波爆音
+    private static final float LIMITER_THRESHOLD = 0.75f;
 
     /** 当前生效的每段增益（dB） */
     private volatile float[] gains = new float[BAND_COUNT];
@@ -57,9 +61,12 @@ public class AudioEffectProcessor extends BaseAudioProcessor {
     /** 当前是否处于旁路状态（格式不支持或参数未知），旁路时数据原样透传 */
     private boolean bypass = true;
 
-    /** 响度归一化：平滑后的短时 RMS 包络与当前增益 */
-    private float loudnessEnv = TARGET_RMS;
+    /** 方案 A：整曲固定增益状态 */
     private float loudnessGain = 1f;
+    private boolean gainLocked = false;
+    private float estimateSumSquare = 0f;
+    private long estimateSamples = 0;
+    private float estimateElapsedSeconds = 0f;
     /** 统一音量开关：默认开启；关闭后音频保持原歌曲音量（EQ 仍生效） */
     private volatile boolean loudnessNormalizeEnabled = true;
 
@@ -103,10 +110,15 @@ public class AudioEffectProcessor extends BaseAudioProcessor {
     public void setLoudnessNormalize(boolean enabled) {
         if (loudnessNormalizeEnabled == enabled) return;
         loudnessNormalizeEnabled = enabled;
-        if (enabled) {
-            loudnessEnv = TARGET_RMS;
-            loudnessGain = 1f;
-        }
+        if (enabled) resetLoudnessEstimate();
+    }
+
+    private void resetLoudnessEstimate() {
+        loudnessGain = 1f;
+        gainLocked = false;
+        estimateSumSquare = 0f;
+        estimateSamples = 0;
+        estimateElapsedSeconds = 0f;
     }
 
     public boolean isLoudnessNormalizeEnabled() {
@@ -167,6 +179,7 @@ public class AudioEffectProcessor extends BaseAudioProcessor {
             if (!this.bypass) {
                 recomputeCoefficients();
                 initState();
+                resetLoudnessEstimate();
             }
             return inputAudioFormat;
         } catch (Throwable e) {
@@ -256,42 +269,49 @@ public class AudioEffectProcessor extends BaseAudioProcessor {
     }
 
     /**
-     * 响度归一化 + 软限幅（响度优先，对齐桌面端 ffmpeg loudnorm=I=-14 的听感）。
+     * 方案 A：整曲固定增益 + 软限幅。
      *
-     * 目标：不同歌曲响度对齐到 TARGET_RMS 附近（约 -13~-14dBFS，与 MP3 音量统一工具一致），
-     * 切歌不忽大忽小；峰值不参与增益决策，只在最后一步由 limiter 兜底压在 [-1,1] 内。
-     * 由 loudnessNormalizeEnabled 控制（默认开，用户可在「播放设置 → 统一音量」关闭）；
-     * 关闭时直接返回，音频只经过 EQ，保持原歌曲音量。
+     * 目标：不同歌曲的整曲响度对齐到 TARGET_RMS（0.20 ≈ -14dBFS，
+     * 与桌面端 ffmpeg loudnorm=I=-14:TP=-1.0:LRA=7 一致），避免切歌忽大忽小，
+     * 同时绝不在播放过程中随乐句推拉音量。
      *
      * 做法：
-     *  1) RMS 包络经 attack/release 非对称平滑，得到 目标增益 = TARGET_RMS / rmsEnv；
-     *  2) clamp 到 [MIN_GAIN, MAX_GAIN] 后对增益本身再做一次平滑，避免「呼吸感」；
-     *  3) 应用增益后由 tanh 软限幅兜底，把超过阈值（0.70）的峰值平滑压在 [-1,1]。
+     *  1) 切歌 / seek 后进入估算阶段：累计有效声音（高于噪声门）的平方和与采样数，
+     *     用整曲前 8 秒的平均 RMS 算出一次期望增益，平滑收敛；
+     *  2) 有效声音满 8 秒（或总时长满 12 秒兜底）后立即锁定增益，
+     *     之后整首歌都用这同一个增益，只由 tanh 软限幅兜住偶发峰值；
+     *  3) 已用 mp3_normalizer 统一过的文件平均 RMS 接近 0.20，
+     *     增益约等于 1.0，乐句动态被原样保留，不再产生「呼吸感 / pumping」。
      *
-     * 与旧版的区别：旧版额外算「峰值安全增益 = MAX_PEAK/peakEnv」并取 min，
-     * 峰值高的歌整首被压低、听感偏轻；现在响度优先，峰值交给 limiter，
-     * 这样动态大的歌也能拉到目标响度，同时不削波。
-     *
-     * 注意：这里对静音段（RMS≈0）保持当前增益不变，避免静音后突然把微弱噪声拉到很大。
+     * 由 loudnessNormalizeEnabled 控制（默认开，用户可在「播放设置 → 统一音量」关闭）；
+     * 关闭时直接返回，音频只经过 EQ，保持原歌曲音量。
      */
     private void applyLoudnessNormalization(float[] samples, int count, float sumSquare) {
         // 关闭统一音量时直接返回：此时 samples 只经过 EQ，音量完全按歌曲原始响度播放
-        if (!loudnessNormalizeEnabled || count <= 0) return;
+        if (!loudnessNormalizeEnabled || count <= 0 || sampleRate <= 0 || channelCount <= 0) return;
         float rms = (float) Math.sqrt(sumSquare / count);
+        estimateElapsedSeconds += (count / (float) channelCount) / sampleRate;
 
-        // 只在有有效信号时更新包络，静音/极弱段维持原增益
-        if (rms > 1e-5f) {
-            float coef = rms > loudnessEnv ? ENV_ATTACK : ENV_RELEASE;
-            loudnessEnv += (rms - loudnessEnv) * coef;
-            if (loudnessEnv < 1e-5f) loudnessEnv = 1e-5f;
-
-            // 响度优先：增益只由 RMS 决定，不再被峰值天花板压低。
-            // 峰值不再限制增益，交给下方 tanh limiter 兜底（阈值 0.70，提前软压）。
-            float desired = TARGET_RMS / loudnessEnv;
-            if (desired < MIN_GAIN) desired = MIN_GAIN;
-            else if (desired > MAX_GAIN) desired = MAX_GAIN;
-            float gainCoef = desired < loudnessGain ? GAIN_DOWN : GAIN_UP;
-            loudnessGain += (desired - loudnessGain) * gainCoef;
+        if (!gainLocked) {
+            // 低于噪声门的静音 / 底噪不参与整曲平均，避免增益被拉高
+            if (rms > NOISE_GATE_RMS) {
+                estimateSumSquare += sumSquare;
+                estimateSamples += count;
+            }
+            if (estimateSamples > 0) {
+                float avgRms = (float) Math.sqrt(estimateSumSquare / estimateSamples);
+                if (avgRms > NOISE_GATE_RMS) {
+                    float desired = TARGET_RMS / avgRms;
+                    if (desired < MIN_GAIN) desired = MIN_GAIN;
+                    else if (desired > MAX_GAIN) desired = MAX_GAIN;
+                    loudnessGain += (desired - loudnessGain) * GAIN_CONVERGE;
+                }
+            }
+            float activeSeconds = estimateSamples / (float) (channelCount * sampleRate);
+            // 估算完成：锁定增益，播放中不再随乐句变化
+            if (activeSeconds >= ESTIMATE_ACTIVE_SECONDS || estimateElapsedSeconds >= ESTIMATE_MAX_SECONDS) {
+                gainLocked = true;
+            }
             if (Float.isNaN(loudnessGain) || Float.isInfinite(loudnessGain)) loudnessGain = 1f;
         }
 
@@ -321,9 +341,8 @@ public class AudioEffectProcessor extends BaseAudioProcessor {
                 }
             }
         }
-        // 切歌 / seek 时重置响度状态：否则上一首（比如很安静的歌）留下的高增益
+        // 切歌 / seek 时重新估算整曲固定增益：否则上一首（比如很安静的歌）留下的高增益
         // 会在新歌（响度大）开头继续生效，表现为前 1~2 秒特别响再慢慢降下来。
-        loudnessEnv = TARGET_RMS;
-        loudnessGain = 1f;
+        resetLoudnessEstimate();
     }
 }
