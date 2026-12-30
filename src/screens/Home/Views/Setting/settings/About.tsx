@@ -22,7 +22,7 @@ import {
 
 type UpdateStatus = 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'downloaded' | 'error'
 
-const currentVer = process.versions.app ?? '1.9.68'
+const currentVer = process.versions.app ?? '1.9.69'
 
 export default memo(() => {
   const theme = useTheme()

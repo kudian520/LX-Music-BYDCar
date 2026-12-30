@@ -64,7 +64,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   // 封面补图在快速滚动时暂停，滚动停止 150ms 后再恢复
   const scrollingKeyRef = useRef<symbol>(Symbol('mylist-scroll'))
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isShowCover = rowInfo.current.isHorizontal && isShowCoverHorizontal
+  // 横竖版列表统一受「歌曲列表封面」开关控制，竖版同样显示封面
+  const isShowCover = isShowCoverHorizontal
   // console.log('render music list')
 
   useImperativeHandle(ref, () => ({

@@ -147,7 +147,7 @@ void (async() => {
     if (!raw) return
     const saved = JSON.parse(raw) as AppUpdateNotice
     const savedParsed = parseVersion(saved?.tag ?? '')
-    const currentParsed = parseVersion(process.versions.app ?? '1.9.68')
+    const currentParsed = parseVersion(process.versions.app ?? '1.9.69')
     if (!saved?.tag || !saved?.downloadUrl ||
       (savedParsed && currentParsed && compareVersion(savedParsed, currentParsed) <= 0)) {
       setAppUpdateNotice(null)
@@ -227,7 +227,7 @@ export const checkAppUpdateOnColdStart = (): void => {
   setTimeout(() => {
     void (async() => {
       try {
-        const result = await checkAppUpdate(process.versions.app ?? '1.9.68', { respectIgnored: true })
+        const result = await checkAppUpdate(process.versions.app ?? '1.9.69', { respectIgnored: true })
         if (!result.hasUpdate) return
         const { showAppUpdateModal } = await import('@/navigation/utils')
         showAppUpdateModal(result.release)
