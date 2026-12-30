@@ -11,8 +11,24 @@
 ## 来源与定位
 
 - **上游**：[HFPlayAI/LX-N-MUSIC-PLUS](https://github.com/HFPlayAI/LX-N-MUSIC-PLUS)；上游又基于 [lyswhut/lx-music-mobile](https://github.com/lyswhut/lx-music-mobile)（Apache-2.0）。
-- **本仓库**：在上游源码基础上，按比亚迪海狮05 DMi 真机逐项验证后做的车机定制版。默认包名 `com.luna.music`、versionName `1.9.65`、versionCode `142003`、仅提供 arm64-v8a 包。
+- **本仓库**：在上游源码基础上，按比亚迪海狮05 DMi 真机逐项验证后做的车机定制版。默认包名 `com.luna.music`、当前发布 versionName `1.9.69`、versionCode `146003`、仅提供 arm64-v8a 包。
 - 下面先用一个简表列出**上游已有能力**（本仓库完整保留或按需替换），之后是**本仓库自行修改与新增的功能详解**。
+
+## 界面预览
+
+以下截图来自雷电模拟器实机运行（横竖屏、在线更新与歌词界面）：
+
+| 竖版歌曲列表封面（横竖版通用） | 横版排行榜列表 |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/kudian520/LX-Music-BYDCar/main/screenshots/02-portrait-chart-covers.png" width="260" alt="竖版歌曲列表封面"> | <img src="https://raw.githubusercontent.com/kudian520/LX-Music-BYDCar/main/screenshots/01-landscape-chart.png" width="360" alt="横版排行榜列表"> |
+
+| 设置「关于」：更新红点与最新版本号 | 冷启动在线更新弹窗（中文更新内容 + 三按钮） |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/kudian520/LX-Music-BYDCar/main/screenshots/03-about-update.png" width="260" alt="关于页更新红点与最新版本号"> | <img src="https://raw.githubusercontent.com/kudian520/LX-Music-BYDCar/main/screenshots/04-app-update.png" width="360" alt="冷启动在线更新弹窗"> |
+
+| 竖版播放详情页（歌词） |
+| :---: |
+| <img src="https://raw.githubusercontent.com/kudian520/LX-Music-BYDCar/main/screenshots/05-portrait-player-lyric.png" width="300" alt="竖版播放详情页歌词"> |
 
 ## 上游已有功能（简表）
 
@@ -78,8 +94,8 @@
 上游 2.0 的音效处理器只有 16bit 兼容且**没有统一音量**，车机切歌忽大忽小。本仓库保留自研 DSP 管线（Media3 无现成 EqualizerAudioProcessor，接口倒置：library 定义 `AudioEffectProvider`、app 实现，`onConfigure()` 永远返回输入格式，启用音效时强制 `audioOffload=false`）：
 
 - **5 段 peaking EQ**：60 / 230 / 910 / 3600 / 14000 Hz，±12 dB，不依赖车机系统均衡器。
-- **统一音量（播放设置开关）**：响度优先，对齐桌面 `ffmpeg loudnorm=I=-14:TP=-1.0:LRA=7` 的响度基准，参数 `TARGET_RMS=0.32`、`MAX_GAIN=8`、`LIMITER_THRESHOLD=0.70`；增益只由 RMS 决定，峰值交给 tanh 软限幅兜底（不做峰值压制，避免整首歌被压轻）。
-- **切歌初期过响修复**：响度状态在 `onFlush()` 重置，包络 `ENV_ATTACK=0.12`、增益平滑非对称（降 0.30 / 升 0.10），解决安静歌的高增益带到下一首大声歌的问题。
+- **统一音量（播放设置开关，整曲固定增益）**：切歌后累计有效声音 8 秒（12 秒兜底）的平均 RMS，只估算一次整曲增益并锁定，播放中不再随乐句逐帧推拉，避免与已用桌面工具统一过音量的歌曲「两级动态打架」导致忽高忽低；目标 `TARGET_RMS=0.20`（-14dBFS），对齐桌面 `ffmpeg loudnorm=I=-14:TP=-1.0:LRA=7` 的响度基准，`MIN_GAIN=0.45`、`MAX_GAIN=8`、`LIMITER_THRESHOLD=0.75`，峰值交给 tanh 软限幅兜底（不做峰值压制，避免整首歌被压轻）。
+- **切歌初期过响修复**：切歌、拖动进度、切换开关与 `onConfigure` 时均调用 `resetLoudnessEstimate()` 重置估算，不会沿用上一首（如安静歌）的高增益。
 - 支持 FLOAT / PCM_16BIT 双编码、全程 try-catch 旁路兜底，重启后音效设置不失效。
 
 ### 5. 内置音源与默认源失效自愈
@@ -95,7 +111,7 @@
 - **3 分屏字号修复**：`pixelRatio.ts` 的 `computeTextScale` 用手机基准计算，车机 3 分屏窄窗会把固定小字压到 6~8dp。增加下限 `TEXT_SCALE_MIN=0.8` 与 `getTextSize` 兜底 `MIN_TEXT_SIZE_DP=10`，只在窄窗缩放过小时生效，手机全屏与车机全屏字号不变。
 - **竖版详情页**：恢复上游 2.0 的封面 / 歌词双页，默认歌词页、左滑封面；「歌词字体大小」拖滑块时，歌名 / 歌手 / 播放时间 / 状态文字按相同幅度联动，默认仍保持 2.0 的小字基准；顶部栏在放大字号时自动抬高防截断。
 - **默认播放音质 320k**：新装默认 `320k`，并通过一次性预设标记对已安装老用户升级覆盖一次，之后尊重手动选择。
-- **列表封面支持本地 MP3 内嵌封面**：在线源走 150px 缩略图与地址缓存，本地歌曲走 `Metadata.readPic()` 读取 ID3 artwork（内存缓存，不落临时目录持久化），长列表滚动暂停补图不卡。
+- **列表封面（横竖版通用）+ 本地 MP3 内嵌封面**：搜索、排行榜、专辑/歌手详情、相似歌曲与「我的」歌单列表均显示封面，竖版同样支持，由设置「歌曲列表封面」统一控制；在线源走 150px 缩略图与地址缓存，本地歌曲走 `Metadata.readPic()` 读取 ID3 artwork（内存缓存，不落临时目录持久化），长列表滚动暂停补图不卡。
 - **评论数角标全音源保留**：保留所有平台的评论入口，角标仅对网易云请求并做切歌重置与竞态保护。
 - 桌面歌词透明背景与锁定解耦；语音 pending 残留重启重放修复；免唤醒切歌 150ms 按方向去重；歌单下拉刷新防卡死；抽屉方向实时跟随；车机下载 / 缓存目录改用应用内目录浏览器（`ChoosePath.show({ dirOnly: true })`），绕开 DocumentsUI SAF 在车机上无法选目录的问题。
 
@@ -103,7 +119,7 @@
 
 ## 安装与升级（比亚迪海狮05 DMi）
 
-1. 下载 arm64 包（默认包名 `com.luna.music`）。**换过签名，不能直接覆盖旧版，必须先卸载旧包再安装**；同时先卸载车机自带汽水（同包名签名不同装不上）。
+1. 下载 arm64 包（默认包名 `com.luna.music`）。**自 v1.9.68 起启用了新签名**：若当前装的是 v1.9.67 及以前的旧签名包，必须先卸载旧包再安装；已是 v1.9.68 及以后的新签名包可直接覆盖升级。同时需先卸载车机自带汽水（同包名签名不同装不上）。
 2. 首次打开建议点一次「音源设置 → 合并优质源」，按当前网络挑一遍四平台路线。
 3. 需要开机自启：设置 → 基本设置第一行打开「开机自启动」，并按弹窗去车机自启动权限页放行；按需要决定是否打开「启动后自动播放」。
 4. 需要仪表盘歌词：设置 → 桌面歌词 → 打开「显示仪表盘歌词」并授予悬浮窗权限，再按需单独调颜色 / 字号 / 背景 / 位置；中控桌面歌词开关互不影响。
